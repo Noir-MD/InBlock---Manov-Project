@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#081421" />
+    <title>InBlock — Fokus Belajar</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Belajar dengan fokus</p>
+          <h1>InBlock</h1>
+        </div>
+        <span class="status-pill" id="overallStatus" role="status">Siap</span>
+      </header>
+
+      <main class="layout">
+        <section class="panel setup-panel" aria-labelledby="setupHeading">
+          <p class="step-label">01 / PERSIAPAN</p>
+          <h2 id="setupHeading">Sesi belajar baru</h2>
+
+          <label for="studentName">Nama</label>
+          <input id="studentName" type="text" maxlength="80" value="Pelajar" />
+
+          <label for="duration">Durasi fokus</label>
+          <div class="duration-control">
+            <input id="duration" type="number" min="15" max="120" step="15" value="45" />
+            <span>menit</span>
+          </div>
+
+          <div class="section-heading">
+            <label>Daftar blokir aktif</label>
+            <button id="manageBlocklistBtn" class="text-btn" type="button">Kelola daftar</button>
+          </div>
+          <div class="app-list" id="appList" aria-live="polite"></div>
+          <p class="help-text">Aplikasi Windows ditutup saat dibuka. Situs dijaga pada jendela Chrome InBlock.</p>
+
+          <label for="studyMaterial">Materi belajar</label>
+          <textarea id="studyMaterial" rows="7" maxlength="12000">Deep work berarti fokus pada satu tugas tanpa mengalihkan perhatian. Kebiasaan belajar yang baik mencakup perencanaan waktu, mengurangi gangguan, dan memeriksa pemahaman sebelum melanjutkan aktivitas lain.</textarea>
+
+          <button id="startSessionBtn" class="primary-btn" type="button">Mulai sesi fokus</button>
+        </section>
+
+        <section class="panel focus-panel" aria-labelledby="focusHeading">
+          <p class="step-label">02 / FOKUS</p>
+          <h2 id="focusHeading">Mode fokus</h2>
+
+          <div class="timer-box">
+            <span id="timerCaption">Sesi belum dimulai</span>
+            <strong id="timerDisplay">45:00</strong>
+            <div class="progress-track" aria-hidden="true">
+              <span id="timerProgress"></span>
+            </div>
+          </div>
+
+          <div class="locked-note" id="lockedNote">
+            Pemblokiran aktif sampai sesi selesai dan kuis berhasil.
+          </div>
+
+          <div class="blocked-panel">
+            <h3>Yang diblokir</h3>
+            <ul id="blockedAppsList"></ul>
+          </div>
+
+          <div class="focus-footer">
+            <span>Diblokir sesi ini</span>
+            <strong id="blockedCount">0 kali</strong>
+          </div>
+          <button id="focusManageBtn" class="secondary-btn full-width" type="button">Tambah aplikasi atau situs</button>
+        </section>
+
+        <section class="panel quiz-panel" aria-labelledby="quizHeading">
+          <p class="step-label">03 / PEMAHAMAN</p>
+          <h2 id="quizHeading">Kuis pembuka kunci</h2>
+          <div id="quizState" class="empty-state">
+            Kuis singkat muncul setelah timer selesai. Skor minimal untuk membuka blokir adalah 80%.
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="blocklistDialog" class="manager-dialog" aria-labelledby="managerHeading">
+      <div class="dialog-header">
+        <div>
+          <p class="step-label">PENGATURAN</p>
+          <h2 id="managerHeading">Kelola daftar blokir</h2>
+        </div>
+        <button id="closeManagerBtn" class="icon-btn" type="button" aria-label="Tutup">×</button>
+      </div>
+      <div class="tab-bar" role="tablist" aria-label="Jenis daftar blokir">
+        <button class="tab-btn selected" id="appsTab" type="button" role="tab" aria-selected="true">Aplikasi</button>
+        <button class="tab-btn" id="websitesTab" type="button" role="tab" aria-selected="false">Situs web</button>
+      </div>
+
+      <section id="appsView" class="manager-view">
+        <h3>Daftar aplikasi</h3>
+        <p class="help-text" id="appLockMessage">Aplikasi terpilih akan ditutup selama sesi fokus.</p>
+        <div id="managedApps" class="managed-list"></div>
+
+        <div class="manager-divider"></div>
+        <h3>Tambah aplikasi</h3>
+        <div class="source-tabs" role="group" aria-label="Sumber aplikasi">
+          <button class="source-btn selected" type="button" data-source="preset">Preset</button>
+          <button class="source-btn" type="button" data-source="running">Sedang berjalan</button>
+          <button class="source-btn" type="button" data-source="browse">Pilih file .exe</button>
+        </div>
+        <div id="choiceSourceView">
+          <label class="visually-hidden" for="choiceSearch">Cari aplikasi</label>
+          <input id="choiceSearch" type="search" placeholder="Cari aplikasi..." />
+          <div id="appChoices" class="choice-list"></div>
+          <button id="addAppsBtn" class="secondary-btn full-width" type="button">Tambahkan pilihan</button>
+        </div>
+        <div id="browseSourceView" class="hidden">
+          <p class="help-text">Pilih aplikasi melalui dialog Windows yang dibuka oleh agent lokal.</p>
+          <button id="browseExeBtn" class="secondary-btn full-width" type="button">Telusuri file .exe</button>
+        </div>
+      </section>
+
+      <section id="websitesView" class="manager-view hidden">
+        <h3>Daftar situs</h3>
+        <p class="help-text">Situs dan subdomainnya dijaga di jendela Chrome khusus InBlock.</p>
+        <div id="managedWebsites" class="managed-list"></div>
+        <form id="addWebsiteForm" class="website-form">
+          <label for="websiteDomain">Tambah domain</label>
+          <div class="inline-form">
+            <input id="websiteDomain" type="text" placeholder="contoh: instagram.com" required maxlength="253" />
+            <button class="secondary-btn" type="submit">Tambah</button>
+          </div>
+        </form>
+      </section>
+      <p id="managerNotice" class="notice" role="status" aria-live="polite"></p>
+    </dialog>
+
+    <div id="blockOverlay" class="overlay hidden" aria-live="assertive">
+      <div class="overlay-card">
+        <h2 id="overlayHeading">Gangguan diblokir</h2>
+        <p id="overlayMessage">Aplikasi diblokir selama sesi fokus.</p>
+        <button id="returnStudyBtn" class="primary-btn" type="button">Kembali belajar</button>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
