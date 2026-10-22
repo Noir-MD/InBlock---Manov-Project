@@ -88,7 +88,7 @@ class BlockedApp:
     name: str
     process_names: tuple[str, ...]
     exe_path: str | None = None
-    source: Literal["preset", "running", "browse"] = "preset"
+    source: Literal["preset", "running", "installed", "browse"] = "preset"
     enabled: bool = True
 
 
@@ -175,7 +175,7 @@ class BlockListStore:
         cleaned_name = name.strip()
         if not cleaned_name or len(cleaned_name) > 120:
             raise ValueError("Nama aplikasi wajib diisi dan maksimal 120 karakter.")
-        if source not in {"preset", "running", "browse"}:
+        if source not in {"preset", "running", "installed", "browse"}:
             raise ValueError("Sumber aplikasi tidak valid.")
         if not isinstance(process_names, (list, tuple)):
             raise ValueError("Daftar nama proses tidak valid.")
@@ -206,7 +206,7 @@ class BlockListStore:
                 name=cleaned_name,
                 process_names=normalized_names,
                 exe_path=exe_path,
-                source=cast(Literal["preset", "running", "browse"], source),
+                source=cast(Literal["preset", "running", "installed", "browse"], source),
             )
             self._apps[app.id] = app
             try:

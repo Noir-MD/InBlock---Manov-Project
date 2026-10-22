@@ -5,6 +5,7 @@ const state = {
   websites: [],
   presets: [],
   processes: [],
+  installedApps: [],
   source: 'preset',
   duration: 45,
   remainingSeconds: 2700,
@@ -59,7 +60,20 @@ async function api(path, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
   const response = await fetch(path, { ...options, headers });
-  const payload = response.status === 204 ? {} : await response.json();
+  let payload = {};
+  if (response.status !== 204) {
+    const body = await response.text();
+    if (body) {
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        throw new Error(
+          `Agent mengembalikan respons non-JSON (HTTP ${response.status}: ${body.slice(0, 100)}). ` +
+          'Jalankan agent InBlock dan buka aplikasi melalui http://127.0.0.1:8765.'
+        );
+      }
+    }
+  }
   if (!response.ok) {
     throw new Error(payload.error || `Permintaan gagal (${response.status}).`);
   }
@@ -214,7 +228,9 @@ function renderAppChoices() {
       name: app.name,
       process_names: app.process_names
     }))
-    : state.processes;
+    : source === 'running'
+      ? state.processes
+      : state.installedApps;
   const search = elements.choiceSearch.value.trim().toLowerCase();
   const existingNames = new Set(state.apps.flatMap((app) => app.process_names));
   elements.appChoices.replaceChildren();
@@ -239,6 +255,7 @@ function renderAppChoices() {
       checkbox.dataset.name = name;
       checkbox.dataset.processNames = JSON.stringify(processNames);
       checkbox.dataset.id = choice.id || '';
+      checkbox.dataset.exePath = choice.exe_path || '';
       elements.appChoices.appendChild(row);
     });
   if (!elements.appChoices.children.length) {
@@ -246,7 +263,9 @@ function renderAppChoices() {
     empty.className = 'muted-inline';
     empty.textContent = source === 'running'
       ? 'Tidak ada proses pengguna yang ditemukan.'
-      : 'Tidak ada aplikasi yang cocok dengan pencarian.';
+      : source === 'installed'
+        ? 'Tidak ada aplikasi terpasang yang dapat diblokir ditemukan.'
+        : 'Tidak ada aplikasi yang cocok dengan pencarian.';
     elements.appChoices.appendChild(empty);
   }
 }
@@ -491,6 +510,7 @@ async function addSelectedApps() {
           id: checkbox.dataset.id || undefined,
           name: checkbox.dataset.name,
           process_names: processNames,
+          exe_path: checkbox.dataset.exePath || undefined,
           source: state.source
         })
       });
@@ -613,6 +633,14 @@ async function selectSource(source) {
       }));
     } catch (error) {
       notice(error.message, true);
+    }
+  } else if (source === 'installed') {
+    try {
+      const result = await api('/api/apps/installed');
+      state.installedApps = result.apps;
+    } catch (error) {
+      notice(error.message, true);
+      state.installedApps = [];
     }
   }
   renderAppChoices();

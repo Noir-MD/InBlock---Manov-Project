@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -14,8 +15,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
-from urllib.parse import unquote, urlsplit
-from urllib.request import urlopen
+from urllib.parse import quote, unquote, urlsplit
+from urllib.request import Request, urlopen
 
 import psutil
 
@@ -42,6 +43,91 @@ PORT = 8765
 PROJECT_DIR = Path(__file__).resolve().parent
 PROFILE_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "InBlock" / "ManagedChrome"
 POLL_INTERVAL_SECONDS = 0.5
+
+
+def discover_installed_apps(registry: Any | None = None) -> list[dict[str, Any]]:
+    if registry is None:
+        try:
+            import winreg as registry
+        except ImportError as error:
+            raise RuntimeError("Penemuan aplikasi terpasang hanya tersedia di Windows.") from error
+
+    uninstall_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+    views = [registry.KEY_READ]
+    if hasattr(registry, "KEY_WOW64_64KEY") and hasattr(registry, "KEY_WOW64_32KEY"):
+        views = [
+            registry.KEY_READ | registry.KEY_WOW64_64KEY,
+            registry.KEY_READ | registry.KEY_WOW64_32KEY,
+        ]
+    roots = (registry.HKEY_CURRENT_USER, registry.HKEY_LOCAL_MACHINE)
+    installed: dict[str, dict[str, Any]] = {}
+
+    for root in roots:
+        for access in views:
+            try:
+                root_key = registry.OpenKey(root, uninstall_path, 0, access)
+            except FileNotFoundError:
+                continue
+            with root_key:
+                index = 0
+                while True:
+                    try:
+                        subkey_name = registry.EnumKey(root_key, index)
+                    except OSError:
+                        break
+                    index += 1
+                    try:
+                        app_key = registry.OpenKey(root_key, subkey_name)
+                    except FileNotFoundError:
+                        continue
+                    with app_key:
+                        try:
+                            name = registry.QueryValueEx(app_key, "DisplayName")[0]
+                            display_icon = registry.QueryValueEx(app_key, "DisplayIcon")[0]
+                        except FileNotFoundError:
+                            continue
+                        try:
+                            is_system_component = registry.QueryValueEx(
+                                app_key, "SystemComponent"
+                            )[0] == 1
+                        except FileNotFoundError:
+                            is_system_component = False
+                        if is_system_component or not isinstance(name, str):
+                            continue
+
+                    match = re.match(
+                        r'^\s*(?:"([^"]+\.exe)"|(.+?\.exe))(?:\s*,\s*-?\d+)?(?:\s|$)',
+                        str(display_icon),
+                        re.IGNORECASE,
+                    )
+                    if not match:
+                        continue
+                    executable = os.path.expandvars(match.group(1) or match.group(2)).strip()
+                    process_name = Path(executable).name.casefold()
+                    if (
+                        not name.strip()
+                        or not process_name
+                        or process_name in PROTECTED_NAMES
+                        or re.search(
+                            r"(?:uninstall|unins|uninst|installer|install|setup)",
+                            process_name,
+                        )
+                        or is_system_path(executable)
+                        or not Path(executable).is_file()
+                    ):
+                        continue
+                    identity = os.path.normcase(os.path.abspath(executable))
+                    installed.setdefault(
+                        identity,
+                        {
+                            "id": re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:64],
+                            "name": name.strip(),
+                            "process_names": [process_name],
+                            "exe_path": executable,
+                        },
+                    )
+
+    return sorted(installed.values(), key=lambda app: app["name"].casefold())
 
 
 class GuardState:
@@ -115,6 +201,26 @@ def list_chrome_tabs(debug_port: int) -> list[dict[str, Any]]:
     return [target for target in targets if isinstance(target, dict)]
 
 
+def close_chrome_tab(
+    debug_port: int,
+    target_id: str,
+    targets: list[dict[str, Any]],
+) -> None:
+    page_targets = [target for target in targets if target.get("type") == "page"]
+    if len(page_targets) <= 1:
+        request = Request(
+            f"http://127.0.0.1:{debug_port}/json/new?about:blank",
+            method="PUT",
+        )
+        with urlopen(request, timeout=2):
+            pass
+    with urlopen(
+        f"http://127.0.0.1:{debug_port}/json/close/{quote(target_id, safe='')}",
+        timeout=2,
+    ):
+        pass
+
+
 def monitor_chrome(state: GuardState) -> None:
     while state.chrome_process.poll() is None:
         active, domains = state.snapshot()
@@ -135,18 +241,22 @@ def monitor_chrome(state: GuardState) -> None:
 
             for target in targets:
                 url = target.get("url")
-                if isinstance(url, str) and is_blocked_url(url, domains):
+                target_id = target.get("id")
+                if (
+                    isinstance(url, str)
+                    and isinstance(target_id, str)
+                    and target.get("type") == "page"
+                    and is_blocked_url(url, domains)
+                ):
                     print(f"Blocked website detected during focus session: {url}")
-                    state.stop()
                     state.events.publish(
                         "blocked",
                         {"website": url, "reason": "blocked_domain"},
                     )
                     try:
-                        force_close_chrome(state.chrome_process)
-                    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-                        print(f"Failed to close managed Chrome: {error}", file=sys.stderr)
-                    return
+                        close_chrome_tab(state.debug_port, target_id, targets)
+                    except (OSError, URLError) as error:
+                        print(f"Could not close blocked Chrome tab {target_id}: {error}", file=sys.stderr)
         time.sleep(POLL_INTERVAL_SECONDS)
     print("Managed Chrome exited; URL monitoring has stopped.")
 
@@ -215,6 +325,14 @@ class InBlockHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"ok": False, "error": f"Daftar proses gagal dibaca: {error}"})
                 return
             self._send_json(200, {"processes": processes})
+            return
+        if route == "/api/apps/installed":
+            try:
+                apps = discover_installed_apps()
+            except (OSError, RuntimeError) as error:
+                self._send_json(500, {"ok": False, "error": f"Daftar aplikasi terpasang gagal dibaca: {error}"})
+                return
+            self._send_json(200, {"apps": apps})
             return
         if route == "/api/websites":
             self._send_json(200, {"websites": self.blocklist.list_websites()})
