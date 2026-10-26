@@ -1,7 +1,7 @@
 # InBlock Project To-Do List
 
 ## Current Progress Status
-Status: The Windows desktop core is implemented: local process blocking, persistent app/site lists, session locking through quiz retries, a local API, and a browser UI for managing rules. Cloud/AI features, account and history services, and mobile OS restrictions are not implemented.
+Status: The Windows desktop core is implemented, including local process blocking, persistent app/site lists, AI quiz generation through a configurable OpenAI-compatible API, and session locking through quiz retries. AI tutoring, account and history services, and mobile OS restrictions are not implemented.
 
 ## Project Overview
 InBlock is a study focus management and digital distraction blocker application designed to help university students stay focused during study sessions while improving material retention through AI-assisted study support and quiz-based unlocking.
@@ -29,7 +29,7 @@ InBlock is a study focus management and digital distraction blocker application 
 - [x] Set study duration (example: 15, 30, 45, or 60 minutes)
 - [x] Select distracting apps or websites to block
 - [ ] Define study goals and target session outcomes
-- [ ] Upload study materials, lecture notes, slides, or reading summaries
+- [x] Upload study materials as PDF, TXT, or Markdown files
 - [ ] Save session preferences for future use
 
 ### 2. Focus Mode and Digital Restriction
@@ -42,16 +42,17 @@ InBlock is a study focus management and digital distraction blocker application 
 - [ ] Alert user when the study session is nearly finished or completed
 
 ### 3. AI Study Assistance
+- [x] Configure an OpenAI-compatible API endpoint, model, and encrypted API key
 - [ ] Provide AI assistant for concept clarification
 - [ ] Summarize uploaded learning materials
 - [ ] Highlight key points from study content
 - [ ] Explain difficult concepts in simpler language
-- [ ] Generate practice questions based on uploaded material
+- [x] Generate practice questions based on uploaded material using a configurable AI API
 - [ ] Support users with academic questions during study mode
 
 ### 4. Quiz and Target Unlocking System
 - [x] Automatically generate short quiz after study session ends
-- [ ] Create quiz questions from uploaded learning material
+- [x] Create quiz questions from uploaded learning material
 - [x] Evaluate student answers based on accuracy
 - [x] Check if score meets the minimum target (at least 80% accuracy)
 - [x] Show current score after incorrect submission

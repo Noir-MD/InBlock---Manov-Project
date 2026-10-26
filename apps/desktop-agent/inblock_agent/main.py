@@ -1,0 +1,138 @@
+"""Desktop-agent entry point and dependency composition."""
+
+from pathlib import Path
+import os
+import secrets
+import subprocess
+import sys
+import threading
+from http.server import ThreadingHTTPServer
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+AGENT_DIR = Path(__file__).resolve().parents[1]
+for directory in (ROOT_DIR, AGENT_DIR):
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
+
+from services.api.app.modules.ai.service import AIService
+from services.api.app.modules.ai.settings import AISettingsStore
+from inblock_agent.blocker.presets import seed_default_data
+from inblock_agent.blocker.store import BlockListStore
+from inblock_agent.blocker.watcher import ProcessWatcher
+from inblock_agent.config import HOST, PORT, PROFILE_DIR, default_data_dir
+from inblock_agent.server.app import InBlockHandler
+from inblock_agent.server.events import EventHub
+from inblock_agent.session.manager import SessionManager
+from inblock_agent.webguard.monitor import (
+    GuardState,
+    monitor_chrome,
+    prepare_profile,
+    wait_for_devtools_port,
+)
+from inblock_agent.webguard.url_guard import find_chrome, force_close_chrome
+
+def main() -> int:
+    if os.name != "nt":
+        print("The managed Chrome URL guard currently supports Windows only.", file=sys.stderr)
+        return 2
+    if not os.environ.get("LOCALAPPDATA"):
+        print("LOCALAPPDATA is not set; cannot create managed Chrome profile.", file=sys.stderr)
+        return 2
+
+    try:
+        events = EventHub()
+        data_dir = default_data_dir()
+        blocklist_path = data_dir / "blocklist.json"
+        blocklist = BlockListStore(blocklist_path)
+        ai_settings = AISettingsStore(data_dir / "ai_settings.json")
+        ai_service = AIService(ai_settings)
+        if not blocklist_path.exists():
+            seed_default_data(blocklist)
+        token = secrets.token_urlsafe(32)
+        handler = type(
+            "BoundInBlockHandler",
+            (InBlockHandler,),
+            {
+                "state": None,
+                "blocklist": blocklist,
+                "ai_service": ai_service,
+                "sessions": None,
+                "events": events,
+                "token": token,
+                "material_dir": data_dir / "materials",
+            },
+        )
+        server = ThreadingHTTPServer((HOST, PORT), handler)
+    except (OSError, RuntimeError) as error:
+        print(f"Could not start local InBlock server on port {PORT}: {error}", file=sys.stderr)
+        return 2
+
+    sessions: SessionManager | None = None
+    try:
+        chrome_path = find_chrome(None)
+        PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        prepare_profile(PROFILE_DIR)
+        chrome_process = subprocess.Popen(
+            [
+                str(chrome_path),
+                "--remote-debugging-address=127.0.0.1",
+                "--remote-debugging-port=0",
+                f"--user-data-dir={PROFILE_DIR}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                f"http://{HOST}:{PORT}/",
+            ]
+        )
+        state = GuardState(chrome_process, events)
+        state.debug_port = wait_for_devtools_port(PROFILE_DIR, chrome_process)
+        handler.state = state
+        sessions = SessionManager(
+            blocklist,
+            data_dir / "session.json",
+            events.publish,
+            state.stop,
+        )
+        handler.sessions = sessions
+    except (OSError, RuntimeError, TimeoutError) as error:
+        if sessions is not None:
+            sessions.close()
+        server.server_close()
+        if "chrome_process" in locals() and chrome_process.poll() is None:
+            try:
+                force_close_chrome(chrome_process)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as close_error:
+                print(f"Could not close Chrome after startup failure: {close_error}", file=sys.stderr)
+        print(f"Could not start InBlock: {error}", file=sys.stderr)
+        return 2
+
+    server.shutdown_event = threading.Event()
+    process_watcher = ProcessWatcher(
+        blocklist.active_rules,
+        sessions.is_blocking,
+        lambda event: events.publish("blocked", event),
+    )
+    process_watcher.start()
+    if sessions.is_blocking():
+        state.start(blocklist.active_websites())
+    monitor_thread = threading.Thread(target=monitor_chrome, args=(state,), daemon=True)
+    monitor_thread.start()
+    print(f"InBlock is running in managed Chrome at http://{HOST}:{PORT}/")
+    print("Start a focus session in that window to activate website blocking.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down InBlock.")
+    finally:
+        server.shutdown_event.set()
+        events.publish("agent_shutdown", {})
+        state.stop()
+        server.server_close()
+        process_watcher.stop()
+        process_watcher.join(timeout=3)
+        sessions.close()
+        if chrome_process.poll() is None:
+            force_close_chrome(chrome_process)
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
