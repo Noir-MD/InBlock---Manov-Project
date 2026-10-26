@@ -94,7 +94,8 @@ The MVP of InBlock is a focused study-support application that helps students bl
 - Cloud storage (e.g. AWS S3 or Supabase Storage) for uploaded lecture notes and documents
 
 ### AI Layer
-- LLM API to summarize content and generate quizzes
+- Configurable OpenAI-compatible Chat Completions API for generating quizzes
+- API key stored locally with Windows DPAPI encryption
 
 ### Device Integration
 - Android: Accessibility Service and Usage Stats API
@@ -114,7 +115,7 @@ The MVP of InBlock is a focused study-support application that helps students bl
 - Basic progress tracking data
 
 ## 8. MVP Status
-Current status: Planning is complete. A browser-based UI prototype demonstrates setup, a timer, simulated app blocking, a basic quiz, and a summary display. The integrated Windows Python launcher opens a dedicated Chrome profile and activates URL monitoring when a focus session starts; it force-closes that managed Chrome instance if a selected supported site is opened. Neither prototype provides real mobile OS-level blocking, AI-generated learning content, account management, or persistent session history.
+Current status: Planning is complete. The Windows Python launcher opens a dedicated Chrome profile and activates URL monitoring when a focus session starts; it force-closes that managed Chrome instance if a selected supported site is opened. The browser UI supports local material uploads and AI-generated quiz questions through a user-configured OpenAI-compatible API. Mobile OS-level blocking, AI tutoring and summaries, account management, and persistent session history are not implemented.
 
 ## 9. Next Step After MVP
 The next implementation step should focus on building the first working prototype:

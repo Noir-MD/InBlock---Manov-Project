@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+testpaths = [
+    "apps/desktop-agent/tests",
+    "services/api/tests",
+]
+pythonpath = ["."]

@@ -1,0 +1,31 @@
+export const state = {
+  apps: [],
+  websites: [],
+  presets: [],
+  processes: [],
+  installedApps: [],
+  source: 'preset',
+  duration: 45,
+  remainingSeconds: 2700,
+  sessionMinutes: 45,
+  sessionStatus: 'idle',
+  blockedCount: 0,
+  material: '',
+  materialFileName: '',
+  quiz: [],
+  quizSource: '',
+  quizMaterial: '',
+  quizGenerating: false,
+  quizGenerationAttempted: false,
+  aiSettings: {
+    provider: 'openai-compatible',
+    endpoint: '',
+    model: '',
+    hasApiKey: false,
+    configured: false
+  },
+  quizSubmitted: false,
+  score: 0,
+  passed: false,
+  managerTab: 'apps'
+};
