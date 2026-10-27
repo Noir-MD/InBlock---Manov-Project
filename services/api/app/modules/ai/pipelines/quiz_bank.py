@@ -4,6 +4,8 @@ from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from ..client.base import LLMClient
 from ..guardrails.injection import contains_prompt_injection, frame_material
 from ..guardrails.limits import (
@@ -13,7 +15,7 @@ from ..guardrails.limits import (
     QUESTIONS_PER_ATTEMPT,
 )
 from ..ingest.chunk import MaterialChunk, chunk_material
-from ..schemas import QuizBank
+from ..schemas import QuizBank, QuizBankDraft, QuizQuestion
 from ..validation.judge import judge_agrees
 from ..validation.quiz_checks import (
     question_rejection_reason,
@@ -30,13 +32,18 @@ def _quiz_prompt(
     chunks: list[MaterialChunk],
     *,
     retry_guidance: str = "",
+    question_count: int = MIN_REMAINING_QUESTIONS,
 ) -> str:
     contents = "\n\n".join(
         f'<chunk id="{chunk.chunk_id}">\n{chunk.text}\n</chunk>'
         for chunk in chunks
     )
     return (
-        "Hasilkan 10 soal untuk bank kuis. Pastikan semua konsep dan jawaban dapat "
+        f"Hasilkan tepat {question_count} soal untuk bank kuis. "
+        "Setiap soal wajib memiliki empat opsi berbeda tanpa pengulangan, serta "
+        "jaga pertanyaan, opsi, penjelasan, konsep, dan kutipan evidence tetap "
+        "ringkas agar seluruh keluaran muat dalam satu objek JSON. "
+        "Pastikan semua konsep dan jawaban dapat "
         "dibuktikan oleh kutipan evidence. Kembalikan material_id, prompt_version, "
         "dan questions sebagai array JSON yang sesuai skema.\n"
         f"material_id: {chunks[0].chunk_id.split(':', 1)[0]}\n"
@@ -71,6 +78,11 @@ def generate_quiz_bank(
     validated = []
     rejected: Counter[str] = Counter()
     for attempt in range(2):
+        question_count = (
+            MIN_REMAINING_QUESTIONS
+            if attempt == 0
+            else MIN_REMAINING_QUESTIONS - len(validated)
+        )
         if attempt == 0:
             retry_guidance = ""
         else:
@@ -84,13 +96,24 @@ def generate_quiz_bank(
             )
         raw_bank = llm.structured(
             system=QUIZ_BANK_SYSTEM,
-            user=_quiz_prompt(chunks, retry_guidance=retry_guidance),
-            schema=QuizBank,
+            user=_quiz_prompt(
+                chunks,
+                retry_guidance=retry_guidance,
+                question_count=question_count,
+            ),
+            schema=QuizBankDraft,
             model_tier="strong",
             max_tokens=5000,
             temperature=0.2,
         )
-        for candidate in raw_bank.questions:
+        for draft in raw_bank.questions:
+            try:
+                candidate = QuizQuestion.model_validate(draft.model_dump())
+            except ValidationError as error:
+                issue = error.errors()[0]
+                field = ".".join(str(part) for part in issue["loc"])
+                rejected[f"skema soal {field}: {issue['msg']}"] += 1
+                continue
             question = repair_evidence_chunk(candidate, chunks)
             reason = question_rejection_reason(question, chunks, validated)
             if reason is not None:

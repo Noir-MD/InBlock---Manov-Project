@@ -1,7 +1,7 @@
 # InBlock Project To-Do List
 
 ## Current Progress Status
-Status: The Windows desktop core is implemented, including local process blocking, persistent app/site lists, AI quiz generation through a configurable OpenAI-compatible API, and session locking through quiz retries. AI tutoring, account and history services, and mobile OS restrictions are not implemented.
+Status: The Windows desktop core is implemented, including local process blocking, persistent app/site lists, material-grounded AI tutoring and quiz generation through a configurable OpenAI-compatible API, and session locking through quiz retries. Account and centralized history services and mobile OS restrictions are not implemented.
 
 ## Project Overview
 InBlock is a study focus management and digital distraction blocker application designed to help university students stay focused during study sessions while improving material retention through AI-assisted study support and quiz-based unlocking.
@@ -42,13 +42,13 @@ InBlock is a study focus management and digital distraction blocker application 
 - [ ] Alert user when the study session is nearly finished or completed
 
 ### 3. AI Study Assistance
-- [x] Configure an OpenAI-compatible API endpoint, model, and encrypted API key
-- [ ] Provide AI assistant for concept clarification
+- [x] Configure Gemini, OpenAI-compatible, or local AI endpoints, models, and encrypted API keys
+- [x] Provide AI assistant for concept clarification
 - [ ] Summarize uploaded learning materials
 - [ ] Highlight key points from study content
-- [ ] Explain difficult concepts in simpler language
+- [x] Explain difficult concepts in simpler language
 - [x] Generate practice questions based on uploaded material using a configurable AI API
-- [ ] Support users with academic questions during study mode
+- [x] Support users with academic questions during study mode
 
 ### 4. Quiz and Target Unlocking System
 - [x] Automatically generate short quiz after study session ends
@@ -114,7 +114,7 @@ InBlock is a study focus management and digital distraction blocker application 
 - [ ] Functional app blocker module
 - [ ] Timer and study session engine
 - [ ] Quiz-based unlocking mechanism
-- [ ] AI learning assistant module
+- [x] AI learning assistant module
 - [ ] Summary generation and notes workspace
 - [ ] User progress tracking dashboard
 - [ ] Final deployment-ready version for student use

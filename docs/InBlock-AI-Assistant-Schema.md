@@ -16,7 +16,7 @@ Diambil dari MVP Plan dan To-Do List:
 | 4 | **Bank soal kuis pembuka kunci** | Dibuat di awal sesi, dipakai setelah timer habis | MVP (kritis) |
 | 5 | **Umpan balik jawaban + pembahasan** | Saat review kuis | MVP |
 | 6 | **Poin kunci dan catatan sesi** | Setelah kuis lulus | MVP |
-| 7 | Chat tutor bebas (multi-turn) | Saat sesi berjalan | Versi lanjut |
+| 7 | Asisten belajar berbasis materi (pertanyaan lanjutan terbatas) | Saat belajar | Tersedia pada agent desktop |
 
 Prinsip utama: **AI adalah alat belajar sekaligus bagian dari gerbang buka kunci.** Karena itu kualitas dan keamanan soal kuis lebih penting daripada fitur chat.
 
@@ -27,7 +27,7 @@ Prinsip utama: **AI adalah alat belajar sekaligus bagian dari gerbang buka kunci
 1. **Berbasis materi (grounded).** Penjelasan dan soal diambil dari materi yang diunggah pengguna, bukan dari pengetahuan umum model. Jawaban menyertakan rujukan potongan materi.
 2. **Keluaran terstruktur.** Semua fitur non-chat menghasilkan JSON yang divalidasi dengan Pydantic. Keluaran yang tidak valid diulang atau ditolak, tidak pernah langsung ditampilkan.
 3. **Kuis dibuat sebelum dibutuhkan** dan disimpan di perangkat. Saat timer habis, kuis tidak menunggu LLM.
-4. **Soal latihan dan soal kuis dipisah.** Asisten saat sesi tidak boleh membocorkan bank soal kuis.
+4. **Soal latihan dan soal kuis dipisah.** Asisten belajar tidak boleh membocorkan bank soal kuis.
 5. **Satu pintu ke model.** Semua panggilan lewat `LLMClient`, sehingga penyedia model, harga, dan batas laju bisa diganti tanpa mengubah fitur.
 6. **Materi pengguna adalah data, bukan instruksi** (pertahanan terhadap *prompt injection*).
 
@@ -359,6 +359,8 @@ Setiap prompt punya nomor versi. Versi yang dipakai disimpan pada keluaran (`pro
 | POST | `/sessions/{id}/takeaways` | Hasil sesi → `SessionTakeaways` |
 
 ---
+
+Agent desktop menyediakan `/api/ai/explain` untuk pertanyaan tentang materi saat ini. Maksimal enam pesan konteks percakapan sebelumnya dikirim bersama pertanyaan; konteks tersebut tidak diperlakukan sebagai sumber fakta. Respons menyertakan kutipan materi dan penanda bila jawaban tidak didukung materi.
 
 ## 11. Model Data Tambahan (PostgreSQL)
 

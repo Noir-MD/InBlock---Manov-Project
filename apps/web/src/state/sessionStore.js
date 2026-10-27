@@ -12,6 +12,8 @@ export const state = {
   blockedCount: 0,
   material: '',
   materialFileName: '',
+  studyConversation: [],
+  studyQuestionPending: false,
   quiz: [],
   quizSource: '',
   quizMaterial: '',

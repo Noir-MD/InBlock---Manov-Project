@@ -43,6 +43,23 @@ class QuizBank(StrictModel):
     questions: list[QuizQuestion] = Field(min_length=1, max_length=20)
 
 
+class QuizQuestionDraft(StrictModel):
+    id: str = Field(min_length=1, max_length=100)
+    question: str = Field(min_length=10, max_length=400)
+    options: list[str] = Field(min_length=4, max_length=4)
+    correct_index: int = Field(ge=0, le=3)
+    explanation: str = Field(min_length=1, max_length=500)
+    difficulty: Difficulty
+    concept: str = Field(min_length=1, max_length=120)
+    evidence: Evidence
+
+
+class QuizBankDraft(StrictModel):
+    material_id: str
+    prompt_version: str
+    questions: list[QuizQuestionDraft] = Field(min_length=1, max_length=20)
+
+
 class Summary(StrictModel):
     overview: str = Field(min_length=1, max_length=2000)
     key_points: list[str] = Field(min_length=1, max_length=10)
@@ -54,6 +71,17 @@ class ConceptAnswer(StrictModel):
     simple_analogy: str | None = None
     sources: list[Evidence] = Field(max_length=5)
     grounded: bool
+
+
+class ConversationTurn(StrictModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ExplainRequest(StrictModel):
+    material: str = Field(min_length=1, max_length=30_000)
+    question: str = Field(min_length=1, max_length=1000)
+    history: list[ConversationTurn] = Field(default_factory=list, max_length=6)
 
 
 class PracticeQuestion(QuizQuestion):

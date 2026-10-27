@@ -10,6 +10,7 @@ from .pipelines.takeaways import create_session_takeaways
 from .schemas import (
     AnswerFeedback,
     ConceptAnswer,
+    ConversationTurn,
     PracticeSet,
     QuizQuestion,
     SessionTakeaways,
@@ -70,11 +71,20 @@ class AIService:
         return summarize_material(self.client(), material)
 
     def explain(
-        self, material: str, question: str, *, material_id: str = "material"
+        self,
+        material: str,
+        question: str,
+        *,
+        material_id: str = "material",
+        history: list[ConversationTurn] | None = None,
     ) -> ConceptAnswer:
         self._record_request()
         return explain_concept(
-            self.client(), material, question, material_id=material_id
+            self.client(),
+            material,
+            question,
+            material_id=material_id,
+            history=history,
         )
 
     def create_practice(
