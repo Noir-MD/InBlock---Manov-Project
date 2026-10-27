@@ -121,7 +121,9 @@ def validate_ai_endpoint(endpoint: str) -> str:
 class AISettingsStore:
     """Persists provider settings and keeps API keys encrypted with Windows DPAPI."""
 
-    PROVIDERS = frozenset({"openai-compatible", "ollama", "openrouter", "custom"})
+    PROVIDERS = frozenset(
+        {"openai-compatible", "ollama", "openrouter", "gemini", "custom"}
+    )
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -181,6 +183,8 @@ class AISettingsStore:
             return "openai-compatible"
         if hostname == "openrouter.ai":
             return "openrouter"
+        if hostname == "generativelanguage.googleapis.com":
+            return "gemini"
         return "custom"
 
     def public_settings(self) -> dict[str, object]:

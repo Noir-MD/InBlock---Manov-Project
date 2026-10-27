@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from services.api.app.modules.ai.router import AI_QUIZ_PATH, AI_SETTINGS_PATH, AI_TEST_PATH
+from pydantic import ValidationError
+
+from services.api.app.modules.ai.router import (
+    AI_EXPLAIN_PATH,
+    AI_QUIZ_PATH,
+    AI_SETTINGS_PATH,
+    AI_TEST_PATH,
+)
+from services.api.app.modules.ai.schemas import ExplainRequest
 from services.api.app.modules.ai.service import AIService
 from services.api.app.modules.ai.ingest.extract import (
     MAX_MATERIAL_BYTES,
@@ -122,7 +130,9 @@ class InBlockHandler(SimpleHTTPRequestHandler):
 
         try:
             payload = self._read_payload(
-                max_bytes=250_000 if route == "/api/ai/quiz" else 8192
+                max_bytes=250_000
+                if route in {AI_QUIZ_PATH, AI_EXPLAIN_PATH}
+                else 8192
             )
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
             self._send_json(400, {"ok": False, "error": str(error)})
@@ -152,10 +162,48 @@ class InBlockHandler(SimpleHTTPRequestHandler):
         if route == AI_TEST_PATH:
             try:
                 content = self.ai_service.test_connection()
-            except RuntimeError as error:
+            except TimeoutError:
+                self._send_json(
+                    504,
+                    {
+                        "ok": False,
+                        "error": "Model AI lokal tidak merespons dalam 10 menit. Pastikan model sudah dimuat dan coba lagi.",
+                    },
+                )
+                return
+            except (RuntimeError, ConnectionError) as error:
                 self._send_json(502, {"ok": False, "error": str(error)})
                 return
             self._send_json(200, {"ok": True, "message": "Koneksi API AI berhasil.", "sample": content[:200]})
+            return
+
+        if route == AI_EXPLAIN_PATH:
+            try:
+                request = ExplainRequest.model_validate(payload)
+                answer = self.ai_service.explain(
+                    request.material,
+                    request.question,
+                    history=request.history,
+                )
+            except ValidationError as error:
+                self._send_json(422, {"ok": False, "error": str(error)})
+                return
+            except ValueError as error:
+                self._send_json(422, {"ok": False, "error": str(error)})
+                return
+            except TimeoutError:
+                self._send_json(
+                    504,
+                    {
+                        "ok": False,
+                        "error": "Model AI lokal tidak merespons dalam 10 menit. Pastikan model sudah dimuat dan coba lagi.",
+                    },
+                )
+                return
+            except (RuntimeError, ConnectionError) as error:
+                self._send_json(502, {"ok": False, "error": str(error)})
+                return
+            self._send_json(200, {"ok": True, **answer.model_dump()})
             return
 
         if route == AI_QUIZ_PATH:
@@ -167,7 +215,16 @@ class InBlockHandler(SimpleHTTPRequestHandler):
             except ValueError as error:
                 self._send_json(422, {"ok": False, "error": str(error)})
                 return
-            except RuntimeError as error:
+            except TimeoutError:
+                self._send_json(
+                    504,
+                    {
+                        "ok": False,
+                        "error": "Kuis melewati batas waktu model AI lokal (10 menit). Model yang lebih kecil atau materi yang lebih ringkas dapat membantu.",
+                    },
+                )
+                return
+            except (RuntimeError, ConnectionError) as error:
                 self._send_json(502, {"ok": False, "error": str(error)})
                 return
             self._send_json(200, {"ok": True, "questions": questions})

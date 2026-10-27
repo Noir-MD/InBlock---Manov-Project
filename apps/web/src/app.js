@@ -11,6 +11,14 @@ const elements = {
   materialFile: document.getElementById('materialFile'),
   materialFileName: document.getElementById('materialFileName'),
   uploadMaterialBtn: document.getElementById('uploadMaterialBtn'),
+  studyChat: document.getElementById('studyChat'),
+  studyQuestionForm: document.getElementById('studyQuestionForm'),
+  studyQuestion: document.getElementById('studyQuestion'),
+  askStudyQuestionBtn: document.getElementById('askStudyQuestionBtn'),
+  studyAssistantStatus: document.getElementById('studyAssistantStatus'),
+  studyAssistantWindow: document.getElementById('studyAssistantWindow'),
+  studyAssistantToggle: document.getElementById('studyAssistantToggle'),
+  closeStudyAssistantBtn: document.getElementById('closeStudyAssistantBtn'),
   aiConfigBadge: document.getElementById('aiConfigBadge'),
   aiProvider: document.getElementById('aiProvider'),
   aiProviderHelp: document.getElementById('aiProviderHelp'),
@@ -72,11 +80,20 @@ function loadSavedSession() {
     state.score = Number.isInteger(saved.score) ? saved.score : 0;
     state.passed = saved.passed === true;
     state.material = typeof saved.material === 'string' ? saved.material : '';
+    state.studyConversation = Array.isArray(saved.studyConversation)
+      ? saved.studyConversation.filter((entry) =>
+        entry &&
+        ['user', 'assistant'].includes(entry.role) &&
+        typeof entry.content === 'string'
+      ).slice(-30)
+      : [];
     state.materialFileName = typeof saved.materialFileName === 'string' ? saved.materialFileName : '';
     state.sessionMinutes = Number.isInteger(saved.sessionMinutes) ? saved.sessionMinutes : 45;
     state.blockedCount = Number.isInteger(saved.blockedCount) ? saved.blockedCount : 0;
     if (saved.studentName) elements.studentName.value = saved.studentName;
-    if (saved.material) elements.studyMaterial.value = saved.material;
+    if (typeof saved.material === 'string') elements.studyMaterial.value = saved.material;
+    if (state.material !== elements.studyMaterial.value) state.studyConversation = [];
+    state.material = elements.studyMaterial.value;
     if (state.materialFileName) {
       elements.materialFileName.textContent = `Materi dari berkas: ${state.materialFileName}`;
     }
@@ -97,6 +114,7 @@ function saveSession() {
       passed: state.passed,
       material: state.material,
       materialFileName: state.materialFileName,
+      studyConversation: state.studyConversation.slice(-30),
       sessionMinutes: state.sessionMinutes,
       blockedCount: state.blockedCount,
       studentName: elements.studentName.value
@@ -316,6 +334,129 @@ function renderSessionStatus() {
   }
 }
 
+function renderStudyConversation() {
+  elements.studyChat.replaceChildren();
+  if (!state.studyConversation.length) {
+    const empty = document.createElement('p');
+    empty.className = 'study-chat-empty';
+    empty.textContent = 'Percakapan tentang materi akan muncul di sini.';
+    elements.studyChat.appendChild(empty);
+    return;
+  }
+
+  state.studyConversation.forEach((entry) => {
+    const message = document.createElement('article');
+    message.className = `study-message ${entry.role}`;
+    const label = document.createElement('strong');
+    label.textContent = entry.role === 'user' ? 'Kamu' : 'Asisten belajar';
+    const content = document.createElement('p');
+    content.textContent = entry.content;
+    message.append(label, content);
+    if (entry.role === 'assistant') {
+      if (entry.grounded === false) {
+        const grounding = document.createElement('p');
+        grounding.className = 'study-grounding';
+        grounding.textContent = 'Informasi ini tidak ditemukan dalam materi yang diberikan.';
+        message.appendChild(grounding);
+      }
+      if (entry.simple_analogy) {
+        const analogy = document.createElement('p');
+        analogy.className = 'study-analogy';
+        analogy.textContent = `Analogi: ${entry.simple_analogy}`;
+        message.appendChild(analogy);
+      }
+      (Array.isArray(entry.sources) ? entry.sources : []).forEach((source) => {
+        const citation = document.createElement('blockquote');
+        citation.textContent = `Sumber: “${source.quote}”`;
+        message.appendChild(citation);
+      });
+    }
+    elements.studyChat.appendChild(message);
+  });
+  elements.studyChat.scrollTop = elements.studyChat.scrollHeight;
+}
+
+function setStudyAssistantOpen(isOpen) {
+  elements.studyAssistantWindow.classList.toggle('hidden', !isOpen);
+  elements.studyAssistantToggle.setAttribute('aria-expanded', String(isOpen));
+  elements.studyAssistantToggle.setAttribute(
+    'aria-label',
+    isOpen ? 'Tutup asisten belajar' : 'Buka asisten belajar'
+  );
+  if (isOpen) {
+    renderStudyConversation();
+    elements.studyQuestion.focus();
+  } else {
+    elements.studyAssistantToggle.focus();
+  }
+}
+
+async function askStudyQuestion(event) {
+  event.preventDefault();
+  if (state.studyQuestionPending) return;
+  const question = elements.studyQuestion.value.trim();
+  const material = elements.studyMaterial.value.trim();
+  if (!material) {
+    elements.studyAssistantStatus.textContent = 'Isi atau unggah materi terlebih dahulu.';
+    elements.studyMaterial.focus();
+    return;
+  }
+  if (material.length > 30000) {
+    elements.studyAssistantStatus.textContent =
+      'Materi untuk asisten AI maksimal 30.000 karakter.';
+    elements.studyMaterial.focus();
+    return;
+  }
+  if (!question) {
+    elements.studyAssistantStatus.textContent = 'Tulis pertanyaan terlebih dahulu.';
+    elements.studyQuestion.focus();
+    return;
+  }
+
+  state.studyQuestionPending = true;
+  elements.studyQuestion.disabled = true;
+  elements.askStudyQuestionBtn.disabled = true;
+  elements.studyAssistantStatus.textContent = 'Asisten sedang membaca materi dan menyiapkan jawaban...';
+  try {
+    const result = await api('/api/ai/explain', {
+      method: 'POST',
+      body: JSON.stringify({
+        material,
+        question,
+        history: state.studyConversation.slice(-6).map((entry) => ({
+          role: entry.role,
+          content: entry.content
+        }))
+      })
+    });
+    if (elements.studyMaterial.value.trim() !== material) {
+      throw new Error('Materi berubah saat jawaban dibuat. Tanyakan kembali berdasarkan materi terbaru.');
+    }
+    state.studyConversation.push(
+      { role: 'user', content: question },
+      {
+        role: 'assistant',
+        content: result.answer,
+        simple_analogy: result.simple_analogy,
+        sources: result.sources,
+        grounded: result.grounded
+      }
+    );
+    state.studyConversation = state.studyConversation.slice(-30);
+    state.material = material;
+    saveSession();
+    renderStudyConversation();
+    elements.studyQuestion.value = '';
+    elements.studyAssistantStatus.textContent = 'Jawaban selesai. Tanyakan hal lain untuk melanjutkan belajar.';
+  } catch (error) {
+    elements.studyAssistantStatus.textContent = `Pertanyaan belum dapat dijawab: ${error.message}`;
+  } finally {
+    state.studyQuestionPending = false;
+    elements.studyQuestion.disabled = false;
+    elements.askStudyQuestionBtn.disabled = false;
+  }
+}
+
 async function generateQuiz() {
   if (state.quizGenerating) return;
   state.quizGenerating = true;
@@ -325,7 +466,9 @@ async function generateQuiz() {
   state.quizSource = '';
   state.quizMaterial = '';
   elements.quizState.className = 'empty-state';
-  elements.quizState.textContent = 'Meminta AI membuat kuis dari materi belajar...';
+  elements.quizState.textContent = state.aiSettings.provider === 'ollama'
+    ? 'Meminta Ollama membuat kuis lokal. Model lokal bisa memerlukan beberapa menit, terutama saat pertama kali digunakan...'
+    : 'Meminta AI membuat kuis dari materi belajar...';
   try {
     const result = await api('/api/ai/quiz', {
       method: 'POST',
@@ -439,7 +582,9 @@ function renderQuiz() {
   if (!state.quiz.length) {
     elements.quizState.className = 'empty-state';
     elements.quizState.textContent = state.quizGenerating
-      ? 'Meminta AI membuat kuis dari materi belajar...'
+      ? state.aiSettings.provider === 'ollama'
+        ? 'Ollama sedang membuat kuis lokal. Ini dapat memerlukan beberapa menit...'
+        : 'Meminta AI membuat kuis dari materi belajar...'
       : 'Kuis AI akan dibuat setelah timer selesai. Skor minimal untuk membuka blokir adalah 80%.';
     return;
   }
@@ -754,6 +899,18 @@ function bindEvents() {
     markAiSettingsDirty();
   });
   elements.uploadMaterialBtn.addEventListener('click', uploadMaterial);
+  elements.studyQuestionForm.addEventListener('submit', askStudyQuestion);
+  elements.studyAssistantToggle.addEventListener('click', () => {
+    setStudyAssistantOpen(elements.studyAssistantWindow.classList.contains('hidden'));
+  });
+  elements.closeStudyAssistantBtn.addEventListener('click', () => {
+    setStudyAssistantOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !elements.studyAssistantWindow.classList.contains('hidden')) {
+      setStudyAssistantOpen(false);
+    }
+  });
   elements.saveAiSettingsBtn.addEventListener('click', () => saveAiSettings());
   elements.testAiConnectionBtn.addEventListener('click', () => saveAiSettings(true));
   document.getElementById('manageBlocklistBtn').addEventListener('click', () => openManager('apps'));
@@ -776,13 +933,20 @@ function bindEvents() {
     }
   });
   elements.studyMaterial.addEventListener('input', () => {
-    state.material = elements.studyMaterial.value;
+    const material = elements.studyMaterial.value;
+    if (material !== state.material) {
+      state.studyConversation = [];
+      renderStudyConversation();
+      elements.studyAssistantStatus.textContent = '';
+    }
+    state.material = material;
     if (state.materialFileName) {
       state.materialFileName = '';
       elements.materialFileName.textContent = 'Materi diubah secara manual.';
     }
     saveSession();
   });
+  renderStudyConversation();
   elements.studentName.addEventListener('input', saveSession);
 }
 
@@ -816,12 +980,17 @@ function selectAiProvider(provider) {
     openrouter: {
       endpoint: 'https://openrouter.ai/api/v1',
       model: 'google/gemma-4-31b-it:free',
-      helper: 'InBlock mengirim Gemma 4 31B Free, lalu Gemma 4 26B A4B Free sebagai fallback. Masukkan API key OpenRouter.'
+      helper: 'Request menggunakan model OpenRouter yang tertulis di kolom Nama model. Ganti dengan ID model yang tersedia, misalnya openai/gpt-4o-mini. Masukkan API key OpenRouter.'
+    },
+    gemini: {
+      endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-3.8-flash',
+      helper: 'Masukkan API key Gemini dari Google AI Studio. Model dan endpoint sudah diatur otomatis; kuota dan ketersediaan model mengikuti akun Google AI Studio Anda.'
     },
     ollama: {
       endpoint: 'http://localhost:11434/v1',
-      model: 'qwen2.5:7b',
-      helper: 'Pastikan Ollama berjalan dan model lokal sudah tersedia.'
+      model: 'qwen2.5:3b',
+      helper: 'Ollama harus terinstal dan berjalan. Preset Qwen 2.5 3B lebih ringan untuk komputer dengan ruang terbatas; Anda dapat memilih model Ollama lain yang sudah diunduh.'
     }
   };
   const preset = presets[provider];
@@ -894,11 +1063,16 @@ async function uploadMaterial() {
       method: 'POST',
       body: form
     });
+    if (result.text !== elements.studyMaterial.value) {
+      state.studyConversation = [];
+    }
     state.material = result.text;
     state.materialFileName = result.filename;
     elements.studyMaterial.value = result.text;
     elements.materialFileName.textContent = `Materi dari berkas: ${result.filename}`;
     elements.materialFile.value = '';
+    renderStudyConversation();
+    elements.studyAssistantStatus.textContent = '';
     saveSession();
   } catch (error) {
     elements.materialFileName.textContent = error.message;

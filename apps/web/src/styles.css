@@ -468,6 +468,173 @@ textarea {
   line-height: 1.55;
 }
 
+.study-assistant-window {
+  position: fixed;
+  z-index: 20;
+  right: 24px;
+  bottom: 96px;
+  display: grid;
+  grid-template-rows: auto auto minmax(120px, 1fr) auto auto;
+  gap: 12px;
+  width: min(390px, calc(100vw - 32px));
+  max-height: min(620px, calc(100vh - 130px));
+  padding: 18px;
+  border: 1px solid rgba(112, 225, 200, 0.35);
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(19, 39, 59, 0.99), rgba(8, 20, 33, 0.99));
+  box-shadow: 0 22px 70px rgba(1, 10, 18, 0.62);
+}
+
+.study-assistant-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.study-assistant-header .step-label {
+  font-size: 0.6rem;
+}
+
+.study-assistant-header h2 {
+  margin: 5px 0 0;
+  font-size: 1.1rem;
+}
+
+.study-assistant-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(138, 180, 255, 0.08);
+  color: var(--text);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.study-assistant-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.study-chat {
+  display: grid;
+  gap: 10px;
+  min-height: 120px;
+  max-height: 360px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid rgba(138, 180, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(5, 16, 28, 0.3);
+}
+
+.study-chat-empty {
+  align-self: center;
+  margin: auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.study-message {
+  max-width: 94%;
+  padding: 11px;
+  border: 1px solid rgba(138, 180, 255, 0.16);
+  border-radius: 11px;
+  background: rgba(138, 180, 255, 0.06);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.study-message.user {
+  justify-self: end;
+  border-color: rgba(112, 225, 200, 0.2);
+  background: rgba(112, 225, 200, 0.08);
+}
+
+.study-message strong {
+  color: var(--primary);
+}
+
+.study-message p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+}
+
+.study-message blockquote {
+  margin: 9px 0 0;
+  padding-left: 9px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+}
+
+.study-message .study-grounding {
+  color: #ffd38c;
+}
+
+.study-message .study-analogy {
+  color: var(--muted);
+}
+
+.study-question-form {
+  display: grid;
+  gap: 8px;
+}
+
+.study-question-form textarea {
+  min-height: 76px;
+  font-size: 0.8rem;
+}
+
+.study-question-form .primary-btn {
+  margin-top: 0;
+}
+
+.study-assistant-window > .help-text {
+  margin: 0;
+}
+
+.study-assistant-toggle {
+  position: fixed;
+  z-index: 21;
+  right: 24px;
+  bottom: 22px;
+  display: inline-flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+  box-shadow: 0 12px 34px rgba(1, 10, 18, 0.48);
+  color: #06281f;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.study-assistant-toggle:hover {
+  box-shadow: 0 14px 38px rgba(63, 206, 176, 0.28);
+}
+
+.study-assistant-toggle svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .quiz-box,
 .quiz-items {
   display: grid;
@@ -817,6 +984,21 @@ textarea {
 
   .panel {
     padding: 19px;
+  }
+
+  .study-assistant-window {
+    right: 12px;
+    bottom: 82px;
+    width: calc(100vw - 24px);
+    max-height: min(620px, calc(100vh - 100px));
+    padding: 15px;
+  }
+
+  .study-assistant-toggle {
+    right: 14px;
+    bottom: 14px;
+    min-height: 52px;
+    padding: 0 16px;
   }
 
   .manager-view,

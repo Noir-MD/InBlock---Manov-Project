@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#081421" />
     <title>InBlock — Fokus Belajar</title>
-    <link rel="stylesheet" href="styles.css?v=ai-provider-2" />
+    <link rel="stylesheet" href="styles.css?v=study-assistant-chat-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -33,14 +33,15 @@
 
           <details id="aiSettings" class="ai-settings" open>
             <summary>
-              <span>Model AI untuk kuis</span>
+              <span>Model AI untuk belajar</span>
               <span id="aiConfigBadge" class="ai-config-badge">Belum dikonfigurasi</span>
             </summary>
-            <p class="help-text">Pilih koneksi AI dasar atau sambungkan model Anda sendiri. Kuis dibuat dari materi menggunakan model yang dipilih.</p>
+            <p class="help-text">Pilih koneksi AI dasar atau sambungkan model Anda sendiri. Asisten dan kuis menggunakan materi dengan model yang dipilih.</p>
             <label for="aiProvider">Penyedia AI</label>
             <select id="aiProvider">
               <option value="openai-compatible">OpenAI-compatible (cloud)</option>
-              <option value="openrouter">OpenRouter (Gemma gratis + fallback)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="gemini">Google Gemini</option>
               <option value="ollama">Ollama (lokal)</option>
               <option value="custom">Provider / model sendiri</option>
             </select>
@@ -117,6 +118,31 @@
           </div>
         </section>
       </main>
+
+      <section id="studyAssistantWindow" class="study-assistant-window hidden" aria-labelledby="studyAssistantHeading">
+        <header class="study-assistant-header">
+          <div>
+            <p class="step-label">ASISTEN BELAJAR</p>
+            <h2 id="studyAssistantHeading">Tanya materi</h2>
+          </div>
+          <button id="closeStudyAssistantBtn" class="study-assistant-close" type="button" aria-label="Tutup chat asisten">×</button>
+        </header>
+        <p class="study-assistant-intro">Ajukan pertanyaan tentang materi yang sudah diisi atau diunggah. Jawaban menyertakan kutipan sumber jika tersedia.</p>
+        <div id="studyChat" class="study-chat" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <form id="studyQuestionForm" class="study-question-form">
+          <label class="visually-hidden" for="studyQuestion">Pertanyaan tentang materi</label>
+          <textarea id="studyQuestion" rows="2" maxlength="1000" required placeholder="Contoh: Bisa jelaskan konsep ini dengan lebih sederhana?"></textarea>
+          <button id="askStudyQuestionBtn" class="primary-btn full-width" type="submit">Tanyakan ke AI</button>
+        </form>
+        <p id="studyAssistantStatus" class="help-text" role="status" aria-live="polite"></p>
+      </section>
+      <button id="studyAssistantToggle" class="study-assistant-toggle" type="button" aria-label="Buka asisten belajar" aria-controls="studyAssistantWindow" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H10l-5.5 4v-4.7A2.75 2.75 0 0 1 4 13.25z" />
+          <path d="M8 8h8M8 11.5h5" />
+        </svg>
+        <span>Asisten belajar</span>
+      </button>
     </div>
 
     <dialog id="blocklistDialog" class="manager-dialog" aria-labelledby="managerHeading">
@@ -181,6 +207,6 @@
       </div>
     </div>
 
-    <script type="module" src="app.js?v=ai-provider-2"></script>
+    <script type="module" src="app.js?v=gemini-provider-1"></script>
   </body>
 </html>

@@ -8,6 +8,9 @@ authenticated request handler.
 AI_SETTINGS_PATH = "/api/ai/settings"
 AI_TEST_PATH = "/api/ai/test"
 AI_QUIZ_PATH = "/api/ai/quiz"
+AI_EXPLAIN_PATH = "/api/ai/explain"
 
 AI_GET_ROUTES = frozenset({AI_SETTINGS_PATH})
-AI_POST_ROUTES = frozenset({AI_SETTINGS_PATH, AI_TEST_PATH, AI_QUIZ_PATH})
+AI_POST_ROUTES = frozenset(
+    {AI_SETTINGS_PATH, AI_TEST_PATH, AI_QUIZ_PATH, AI_EXPLAIN_PATH}
+)

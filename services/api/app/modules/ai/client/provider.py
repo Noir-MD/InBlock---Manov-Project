@@ -17,19 +17,18 @@ from .base import LLMClient
 from .retry import retry_transient
 from ..guardrails.limits import (
     AI_REQUEST_TIMEOUT_SECONDS,
+    LOCAL_AI_REQUEST_TIMEOUT_SECONDS,
     MAX_AI_RESPONSE_BYTES,
 )
 
 
 T = TypeVar("T", bound=BaseModel)
 
-OPENROUTER_FREE_MODELS = (
-    "google/gemma-4-31b-it:free",
-    "google/gemma-4-26b-a4b-it:free",
-)
-
-
 class _ProviderHTTPError(RuntimeError):
+    pass
+
+
+class _TransientProviderError(ConnectionError):
     pass
 
 
@@ -86,7 +85,20 @@ class OpenAICompatibleClient(LLMClient):
         try:
             payload = json.loads(self._strip_json_fence(content))
             return schema.model_validate(payload)
-        except (json.JSONDecodeError, ValidationError, TypeError, ValueError) as error:
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"Respons model untuk {schema.__name__} bukan JSON valid. "
+                "Model mungkin memotong keluaran atau tidak mengikuti format JSON."
+            ) from error
+        except ValidationError as error:
+            details = "; ".join(
+                f"{'.'.join(str(part) for part in issue['loc'])}: {issue['msg']}"
+                for issue in error.errors()[:4]
+            )
+            raise ValueError(
+                f"Respons model tidak memenuhi skema {schema.__name__}: {details}"
+            ) from error
+        except (TypeError, ValueError) as error:
             raise ValueError(
                 f"Respons model tidak memenuhi skema {schema.__name__}."
             ) from error
@@ -114,7 +126,7 @@ class OpenAICompatibleClient(LLMClient):
             else f"{self._endpoint}/chat/completions"
         )
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self._api_key:
+        if self._api_key and not self._is_local_endpoint():
             headers["Authorization"] = f"Bearer {self._api_key}"
         payload: dict[str, object] = {
             "messages": messages,
@@ -122,7 +134,7 @@ class OpenAICompatibleClient(LLMClient):
             "max_tokens": max_tokens,
         }
         if self._is_openrouter():
-            payload["models"] = list(OPENROUTER_FREE_MODELS)
+            payload["model"] = self._model
             payload["provider"] = {"data_collection": "deny"}
         else:
             payload["model"] = self._model
@@ -135,12 +147,20 @@ class OpenAICompatibleClient(LLMClient):
             opener = build_opener(_NoRedirectHandler())
             try:
                 with opener.open(
-                    request, timeout=AI_REQUEST_TIMEOUT_SECONDS
+                    request,
+                    timeout=(
+                        LOCAL_AI_REQUEST_TIMEOUT_SECONDS
+                        if self._is_local_endpoint()
+                        else AI_REQUEST_TIMEOUT_SECONDS
+                    ),
                 ) as response:
                     raw_response = response.read(MAX_AI_RESPONSE_BYTES + 1)
             except HTTPError as error:
+                formatted_error = self._format_http_error(error)
+                if error.code == 503:
+                    raise _TransientProviderError(formatted_error) from error
                 raise _ProviderHTTPError(
-                    self._format_http_error(error)
+                    formatted_error
                 ) from error
             except URLError as error:
                 reason = error.reason
@@ -160,20 +180,68 @@ class OpenAICompatibleClient(LLMClient):
                 raise RuntimeError("API AI mengembalikan isi jawaban kosong.")
             return content.strip()
 
-        return retry_transient(make_request)
+        return retry_transient(
+            make_request,
+            attempts=1 if self._is_local_endpoint() else 2,
+        )
 
     def _is_openrouter(self) -> bool:
         return (urlsplit(self._endpoint).hostname or "").casefold() == "openrouter.ai"
 
+    def _is_local_endpoint(self) -> bool:
+        hostname = (urlsplit(self._endpoint).hostname or "").casefold()
+        return hostname in {"localhost", "127.0.0.1", "::1"}
+
     def _format_http_error(self, error: HTTPError) -> str:
+        provider_detail = ""
+        details = error.read(4096).decode("utf-8", errors="replace").strip()
         try:
-            details = error.read(4096).decode("utf-8", errors="replace")
             parsed = json.loads(details)
-            message = parsed.get("error", {}).get("message", details)
-        except (json.JSONDecodeError, AttributeError, TypeError):
-            message = "respons tidak valid"
+        except json.JSONDecodeError:
+            parsed = None
+
+        message = details or str(error.reason) or "respons kosong"
+        if isinstance(parsed, list):
+            parsed = next(
+                (item for item in parsed if isinstance(item, dict)),
+                None,
+            )
+        if isinstance(parsed, dict):
+            error_data = parsed.get("error", parsed)
+            if isinstance(error_data, dict):
+                message = (
+                    error_data.get("message")
+                    or error_data.get("status")
+                    or message
+                )
+                metadata = error_data.get("metadata")
+                if isinstance(metadata, dict):
+                    provider_detail = metadata.get("raw", "")
+            elif isinstance(error_data, str):
+                message = error_data
+        elif isinstance(parsed, str) and parsed:
+            message = parsed
+
         if self._api_key:
             message = str(message).replace(self._api_key, "[redacted]")
+            provider_detail = str(provider_detail).replace(
+                self._api_key, "[redacted]"
+            )
+        message = " ".join(str(message).split())
+        if error.code == 429:
+            guidance = (
+                "Batas permintaan atau kuota API tercapai. Periksa limit/kredit "
+                "API key, tunggu lalu coba lagi, atau pilih model/provider lain."
+            )
+            if provider_detail:
+                guidance = f"{guidance} Detail provider: {provider_detail[:200]}"
+            return f"API AI menolak permintaan (HTTP 429): {guidance}"
+        if error.code == 503:
+            return (
+                "API AI sedang mengalami beban tinggi sementara (HTTP 503). "
+                "Tunggu sebentar lalu coba lagi. "
+                f"Detail provider: {str(message)[:300]}"
+            )
         return f"API AI menolak permintaan (HTTP {error.code}): {str(message)[:400]}"
 
 

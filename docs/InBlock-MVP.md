@@ -115,7 +115,7 @@ The MVP of InBlock is a focused study-support application that helps students bl
 - Basic progress tracking data
 
 ## 8. MVP Status
-Current status: Planning is complete. The Windows Python launcher opens a dedicated Chrome profile and activates URL monitoring when a focus session starts; it force-closes that managed Chrome instance if a selected supported site is opened. The browser UI supports local material uploads and AI-generated quiz questions through a user-configured OpenAI-compatible API. Mobile OS-level blocking, AI tutoring and summaries, account management, and persistent session history are not implemented.
+Current status: Planning is complete. The Windows Python launcher opens a dedicated Chrome profile and activates URL monitoring when a focus session starts; it force-closes that managed Chrome instance if a selected supported site is opened. The browser UI supports local material uploads, material-grounded AI questions and follow-ups, and AI-generated quiz questions through a user-configured OpenAI-compatible API. Mobile OS-level blocking, AI summaries, account management, and centralized session history are not implemented.
 
 ## 9. Next Step After MVP
 The next implementation step should focus on building the first working prototype:
