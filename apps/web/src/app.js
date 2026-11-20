@@ -26,6 +26,9 @@ const elements = {
   aiModel: document.getElementById('aiModel'),
   aiApiKey: document.getElementById('aiApiKey'),
   clearAiApiKey: document.getElementById('clearAiApiKey'),
+  aiSettingsDialog: document.getElementById('aiSettingsDialog'),
+  openAiSettingsBtn: document.getElementById('openAiSettingsBtn'),
+  closeAiSettingsBtn: document.getElementById('closeAiSettingsBtn'),
   aiSettingsStatus: document.getElementById('aiSettingsStatus'),
   saveAiSettingsBtn: document.getElementById('saveAiSettingsBtn'),
   testAiConnectionBtn: document.getElementById('testAiConnectionBtn'),
@@ -44,8 +47,26 @@ const elements = {
   appChoices: document.getElementById('appChoices'),
   choiceSearch: document.getElementById('choiceSearch'),
   appLockMessage: document.getElementById('appLockMessage'),
-  blockOverlay: document.getElementById('blockOverlay')
+  blockOverlay: document.getElementById('blockOverlay'),
+  historyDialog: document.getElementById('historyDialog'),
+  historyEntries: document.getElementById('historyEntries'),
+  historyStatus: document.getElementById('historyStatus'),
+  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+  previousPageBtn: document.getElementById('previousPageBtn'),
+  nextPageBtn: document.getElementById('nextPageBtn'),
+  pageProgress: document.getElementById('pageProgress')
 };
+
+const pageIds = ['setup', 'focus', 'understanding'];
+const pageHeadings = {
+  setup: 'setupHeading',
+  focus: 'focusHeading',
+  understanding: 'quizHeading'
+};
+
+let historySaveTimeout;
+let historySaveRequest = Promise.resolve();
+let historyClearing = false;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -55,6 +76,19 @@ function escapeHtml(value) {
     '"': '&quot;',
     "'": '&#39;'
   })[character]);
+}
+
+async function hashMaterial(material) {
+  if (!window.crypto?.subtle) {
+    throw new Error('Sidik materi tidak dapat dibuat di browser ini.');
+  }
+  const digest = await window.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(material)
+  );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function loadSavedSession() {
@@ -87,9 +121,40 @@ function loadSavedSession() {
         typeof entry.content === 'string'
       ).slice(-30)
       : [];
+    const savedSummary = saved.studySummary;
+    state.studySummary = savedSummary &&
+      typeof savedSummary.overview === 'string' &&
+      Array.isArray(savedSummary.key_points) &&
+      Array.isArray(savedSummary.glossary)
+      ? {
+        overview: savedSummary.overview,
+        key_points: savedSummary.key_points
+          .filter((point) => typeof point === 'string')
+          .slice(0, 10),
+        glossary: savedSummary.glossary
+          .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
+          .slice(0, 30)
+      }
+      : null;
+    state.studySummaryMaterial = typeof saved.studySummaryMaterial === 'string'
+      ? saved.studySummaryMaterial
+      : '';
+    state.studySummaryReused = saved.studySummaryReused === true;
+    state.studyNotes = typeof saved.studyNotes === 'string'
+      ? saved.studyNotes.slice(0, 5000)
+      : '';
     state.materialFileName = typeof saved.materialFileName === 'string' ? saved.materialFileName : '';
     state.sessionMinutes = Number.isInteger(saved.sessionMinutes) ? saved.sessionMinutes : 45;
     state.blockedCount = Number.isInteger(saved.blockedCount) ? saved.blockedCount : 0;
+    state.historySessionId = typeof saved.historySessionId === 'string'
+      ? saved.historySessionId
+      : '';
+    state.historyStartedAt = typeof saved.historyStartedAt === 'string'
+      ? saved.historyStartedAt
+      : '';
+    state.historySaved = saved.historySaved === true;
+    state.historyExcluded = saved.historyExcluded === true;
+    state.currentPage = pageIds.includes(saved.currentPage) ? saved.currentPage : 'setup';
     if (saved.studentName) elements.studentName.value = saved.studentName;
     if (typeof saved.material === 'string') elements.studyMaterial.value = saved.material;
     if (state.material !== elements.studyMaterial.value) state.studyConversation = [];
@@ -114,9 +179,17 @@ function saveSession() {
       passed: state.passed,
       material: state.material,
       materialFileName: state.materialFileName,
+      studySummary: state.studySummary,
+      studySummaryMaterial: state.studySummaryMaterial,
+      studySummaryReused: state.studySummaryReused,
       studyConversation: state.studyConversation.slice(-30),
       sessionMinutes: state.sessionMinutes,
       blockedCount: state.blockedCount,
+      historySessionId: state.historySessionId,
+      historyStartedAt: state.historyStartedAt,
+      historySaved: state.historySaved,
+      historyExcluded: state.historyExcluded,
+      currentPage: state.currentPage,
       studentName: elements.studentName.value
     }));
   } catch (error) {
@@ -124,10 +197,264 @@ function saveSession() {
   }
 }
 
+function updatePageNavigation() {
+  const pageIndex = pageIds.indexOf(state.currentPage);
+  const hasQuiz = ['quiz', 'review', 'unlocked'].includes(state.sessionStatus);
+  const completedSteps = state.sessionStatus === 'idle'
+    ? 0
+    : state.sessionStatus === 'active'
+      ? 1
+      : 2;
+
+  document.querySelectorAll('.step-navigation-item').forEach((button) => {
+    const index = pageIds.indexOf(button.dataset.page);
+    const active = index === pageIndex;
+    button.classList.toggle('active', active);
+    button.classList.toggle('complete', index < completedSteps);
+    if (active) button.setAttribute('aria-current', 'step');
+    else button.removeAttribute('aria-current');
+  });
+
+  elements.previousPageBtn.hidden = pageIndex === 0;
+  elements.nextPageBtn.hidden = pageIndex === pageIds.length - 1;
+  elements.nextPageBtn.disabled = state.currentPage === 'focus' &&
+    (state.sessionStatus === 'active' || !hasQuiz);
+  elements.nextPageBtn.textContent = state.currentPage === 'setup'
+    ? 'Mulai sesi'
+    : state.sessionStatus === 'idle'
+    ? 'Sesi belum dimulai'
+    : hasQuiz
+      ? 'Buka kuis'
+      : 'Sesi sedang berjalan';
+  elements.pageProgress.textContent = `Langkah ${pageIndex + 1} dari ${pageIds.length}`;
+}
+
+function navigateToPage(page, focusHeading = false) {
+  if (!pageIds.includes(page)) return;
+  state.currentPage = page;
+  document.querySelectorAll('.page-view').forEach((view) => {
+    view.hidden = view.id !== `${page}Page`;
+  });
+  updatePageNavigation();
+  saveSession();
+  window.scrollTo(0, 0);
+  if (focusHeading) document.getElementById(pageHeadings[page]).focus();
+}
+
+function openAiSettingsSidebar() {
+  if (!elements.aiSettingsDialog.open) elements.aiSettingsDialog.showModal();
+}
+
+function scheduleHistorySave() {
+  if (
+    !state.passed ||
+    !state.quizSubmitted ||
+    !state.historySessionId ||
+    state.historyExcluded ||
+    historyClearing
+  ) return;
+  state.historySaved = false;
+  saveSession();
+  window.clearTimeout(historySaveTimeout);
+  historySaveTimeout = window.setTimeout(() => {
+    persistHistoryEntry();
+  }, 700);
+}
+
+async function persistHistoryEntry() {
+  if (
+    !state.passed ||
+    !state.quizSubmitted ||
+    !state.historySessionId ||
+    state.historyExcluded ||
+    historyClearing
+  ) return;
+  const isReflection = state.quizSource === 'reflection';
+  const status = document.getElementById('historySaveStatus');
+  const retryButton = document.getElementById('retrySaveHistoryBtn');
+  if (status) {
+    status.textContent = 'Menyimpan ringkasan sesi terenkripsi...';
+    status.classList.remove('error');
+  }
+  if (retryButton) retryButton.disabled = true;
+  try {
+    const entry = {
+      session_id: state.historySessionId,
+      student_name: elements.studentName.value || 'Pelajar',
+      started_at: state.historyStartedAt || new Date().toISOString(),
+      duration_minutes: state.sessionMinutes,
+      blocked_count: state.blockedCount,
+      method: isReflection ? 'reflection' : 'quiz',
+      score_percent: isReflection || !state.quiz.length
+        ? null
+        : Math.round((state.score / state.quiz.length) * 100),
+      notes: state.studyNotes,
+      summary: state.studySummary,
+      material_hash: null
+    };
+    if (entry.summary) {
+      entry.material_hash = await hashMaterial(state.studySummaryMaterial);
+    }
+    const request = historySaveRequest.catch(() => {}).then(() => api('/api/history', {
+      method: 'POST',
+      body: JSON.stringify(entry)
+    }));
+    historySaveRequest = request;
+    await request;
+    state.historySaveError = '';
+    state.historySaved = true;
+    if (status) status.textContent = 'Ringkasan dan catatan tersimpan terenkripsi di perangkat ini.';
+    saveSession();
+  } catch (error) {
+    state.historySaveError = error.message;
+    state.historySaved = false;
+    if (status) {
+      status.textContent = `Riwayat belum tersimpan: ${error.message}`;
+      status.classList.add('error');
+    }
+    if (retryButton) retryButton.disabled = false;
+    console.error('Riwayat belajar gagal disimpan:', error);
+  }
+}
+
+function renderHistory(entries) {
+  elements.historyEntries.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'Belum ada sesi belajar yang tersimpan.';
+    elements.historyEntries.appendChild(empty);
+    elements.clearHistoryBtn.disabled = true;
+    return;
+  }
+
+  elements.clearHistoryBtn.disabled = false;
+  entries.forEach((entry) => {
+    const article = document.createElement('article');
+    article.className = 'history-entry';
+    const heading = document.createElement('header');
+    const title = document.createElement('h3');
+    title.textContent = entry.student_name || 'Pelajar';
+    const date = document.createElement('time');
+    date.dateTime = entry.completed_at;
+    const parsedDate = new Date(entry.completed_at);
+    date.textContent = Number.isNaN(parsedDate.valueOf())
+      ? 'Tanggal tidak tersedia'
+      : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(parsedDate);
+    heading.append(title, date);
+    const meta = document.createElement('p');
+    meta.className = 'history-entry-meta';
+    const score = entry.method === 'reflection'
+      ? 'Refleksi'
+      : `Skor ${entry.score_percent}%`;
+    meta.textContent = `${entry.duration_minutes} menit · ${score} · ${entry.blocked_count} gangguan diblokir`;
+    article.append(heading, meta);
+
+    if (entry.summary?.overview) {
+      const summary = document.createElement('p');
+      summary.className = 'history-entry-summary';
+      summary.textContent = entry.summary.overview;
+      article.appendChild(summary);
+
+      const summaryDetails = document.createElement('details');
+      summaryDetails.className = 'history-summary-details';
+      const summaryToggle = document.createElement('summary');
+      summaryToggle.textContent = 'Buka ringkasan lengkap';
+      summaryDetails.appendChild(summaryToggle);
+
+      if (entry.summary.key_points?.length) {
+        const keyPointsHeading = document.createElement('strong');
+        keyPointsHeading.textContent = 'Poin penting';
+        const keyPoints = document.createElement('ul');
+        entry.summary.key_points.forEach((point) => {
+          const item = document.createElement('li');
+          item.textContent = point;
+          keyPoints.appendChild(item);
+        });
+        summaryDetails.append(keyPointsHeading, keyPoints);
+      }
+
+      if (entry.summary.glossary?.length) {
+        const glossaryHeading = document.createElement('strong');
+        glossaryHeading.textContent = 'Glosarium';
+        const glossary = document.createElement('ul');
+        entry.summary.glossary.forEach((entryTerms) => {
+          Object.entries(entryTerms).forEach(([term, meaning]) => {
+            const item = document.createElement('li');
+            const termLabel = document.createElement('strong');
+            termLabel.textContent = `${term}: `;
+            item.append(termLabel, document.createTextNode(meaning));
+            glossary.appendChild(item);
+          });
+        });
+        if (glossary.childElementCount) {
+          summaryDetails.append(glossaryHeading, glossary);
+        }
+      }
+
+      article.appendChild(summaryDetails);
+    }
+    if (entry.notes) {
+      const notes = document.createElement('p');
+      notes.className = 'history-entry-notes';
+      notes.textContent = `Catatan: ${entry.notes}`;
+      article.appendChild(notes);
+    }
+    elements.historyEntries.appendChild(article);
+  });
+}
+
+async function loadHistory() {
+  elements.historyStatus.textContent = 'Memuat riwayat...';
+  try {
+    const result = await api('/api/history');
+    renderHistory(result.entries);
+    elements.historyStatus.textContent = '';
+  } catch (error) {
+    elements.historyEntries.replaceChildren();
+    elements.historyStatus.textContent = `Riwayat tidak dapat dimuat: ${error.message}`;
+    elements.historyStatus.classList.add('error');
+    return;
+  }
+  elements.historyStatus.classList.remove('error');
+}
+
+async function clearHistory() {
+  if (!window.confirm('Hapus semua riwayat belajar yang tersimpan di perangkat ini?')) return;
+  window.clearTimeout(historySaveTimeout);
+  historyClearing = true;
+  elements.clearHistoryBtn.disabled = true;
+  try {
+    await historySaveRequest.catch(() => {});
+    await api('/api/history', { method: 'DELETE' });
+    state.historyExcluded = true;
+    saveSession();
+    renderHistory([]);
+    elements.historyStatus.textContent = 'Semua riwayat belajar telah dihapus.';
+    elements.historyStatus.classList.remove('error');
+    if (state.passed && state.quizSubmitted) renderQuiz();
+  } catch (error) {
+    elements.historyStatus.textContent = `Riwayat tidak dapat dihapus: ${error.message}`;
+    elements.historyStatus.classList.add('error');
+    elements.clearHistoryBtn.disabled = false;
+  } finally {
+    historyClearing = false;
+  }
+}
+
 function formatTime(seconds) {
   const minutes = Math.floor(seconds / 60).toString().padStart(2, '0');
   const remaining = (seconds % 60).toString().padStart(2, '0');
   return `${minutes}:${remaining}`;
+}
+
+function createHistorySessionId() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function getActiveApps() {
@@ -307,6 +634,7 @@ function renderSessionStatus() {
           ? 'Terbuka'
           : 'Siap';
   elements.overallStatus.classList.toggle('is-active', isLocked);
+  updatePageNavigation();
   document.getElementById('startSessionBtn').disabled = isLocked;
   document.getElementById('duration').disabled = isLocked;
   document.getElementById('focusManageBtn').classList.toggle('hidden', !isLocked);
@@ -492,8 +820,7 @@ async function generateQuiz() {
     settingsLink.type = 'button';
     settingsLink.textContent = 'Buka pengaturan AI';
     settingsLink.addEventListener('click', () => {
-      document.getElementById('aiSettings').open = true;
-      document.getElementById('aiSettings').scrollIntoView({ behavior: 'smooth' });
+      openAiSettingsSidebar();
       elements.aiEndpoint.focus();
     });
     const retryButton = document.createElement('button');
@@ -541,6 +868,7 @@ async function generateQuiz() {
         state.score = 0;
         saveSession();
         renderQuiz();
+        scheduleHistorySave();
         await refreshStatus();
       } catch (reflectionError) {
         reflectionInput.setCustomValidity(reflectionError.message);
@@ -563,7 +891,6 @@ async function generateQuiz() {
 
 function renderQuiz() {
   if (state.quizSubmitted) {
-    const summary = state.material || 'Sesi belajar selesai. Catat poin penting yang ingin Anda ingat.';
     elements.quizState.className = '';
     elements.quizState.innerHTML = `
       <div class="result-box ${state.passed ? '' : 'failed'}">
@@ -573,10 +900,44 @@ function renderQuiz() {
           : `skor Anda ${state.score} dari ${state.quiz.length}.`}
         ${state.passed ? 'Sesi selesai dan blokir telah dibuka.' : 'Belum mencapai 80%. Tinjau materi lalu coba lagi.'}
       </div>
-      <div class="summary-box"><strong>Ringkasan sesi</strong><p>${escapeHtml(summary.slice(0, 1000))}</p></div>
+      ${state.passed ? renderStudySummary() : ''}
       ${state.passed ? '' : '<button id="retryQuizBtn" class="secondary-btn full-width" type="button">Coba lagi</button>'}
+      ${state.passed ? '<p id="historySaveStatus" class="history-save-status" role="status" aria-live="polite"></p><button id="retrySaveHistoryBtn" class="secondary-btn full-width" type="button">Coba simpan riwayat</button>' : ''}
     `;
     document.getElementById('retryQuizBtn')?.addEventListener('click', retryQuiz);
+    const historyStatus = document.getElementById('historySaveStatus');
+    const retrySaveHistoryBtn = document.getElementById('retrySaveHistoryBtn');
+    if (historyStatus) {
+      historyStatus.textContent = state.historyExcluded
+        ? 'Penyimpanan riwayat dinonaktifkan setelah riwayat dihapus.'
+        : state.historySaveError || (state.historySaved
+          ? 'Ringkasan dan catatan tersimpan terenkripsi di perangkat ini.'
+          : 'Sesi selesai. Menyimpan riwayat belajar...');
+      historyStatus.classList.toggle('error', Boolean(state.historySaveError));
+    }
+    if (retrySaveHistoryBtn) {
+      retrySaveHistoryBtn.classList.toggle('hidden', state.historyExcluded);
+      retrySaveHistoryBtn.addEventListener('click', persistHistoryEntry);
+    }
+    document.getElementById('generateStudySummaryBtn')?.addEventListener(
+      'click',
+      generateStudySummary
+    );
+    document.getElementById('studyNotes')?.addEventListener('input', (event) => {
+      state.studyNotes = event.currentTarget.value.slice(0, 5000);
+      saveSession();
+      scheduleHistorySave();
+    });
+    if (
+      state.passed &&
+      (!state.studySummary || state.studySummaryMaterial !== state.material) &&
+      !state.studySummaryGenerating &&
+      !state.studySummaryError
+    ) {
+      generateStudySummary().catch((error) => {
+        console.error('Ringkasan belajar gagal dibuat:', error);
+      });
+    }
     return;
   }
   if (!state.quiz.length) {
@@ -619,6 +980,126 @@ function renderQuiz() {
   document.getElementById('submitQuizBtn').addEventListener('click', submitQuiz);
 }
 
+function renderStudySummary() {
+  const summary = state.studySummaryMaterial === state.material
+    ? state.studySummary
+    : null;
+  if (!summary) {
+    const error = state.studySummaryError
+      ? `<p class="summary-error" role="alert">${escapeHtml(state.studySummaryError)}</p>`
+      : '';
+    return `
+      <section class="summary-box" aria-labelledby="studySummaryHeading">
+        <strong id="studySummaryHeading">Ringkasan belajar</strong>
+        <p>Buat rangkuman materi, poin penting, dan glosarium untuk membantu mengingat hasil belajar.</p>
+        ${error}
+        <button id="generateStudySummaryBtn" class="secondary-btn full-width" type="button" ${state.studySummaryGenerating ? 'disabled' : ''}>
+          ${state.studySummaryGenerating ? 'Menyusun ringkasan...' : 'Buat ringkasan belajar'}
+        </button>
+      </section>
+    `;
+  }
+
+  const keyPoints = summary.key_points.map((point) =>
+    `<li>${escapeHtml(point)}</li>`
+  ).join('');
+  const glossary = summary.glossary.map((entry) =>
+    Object.entries(entry).map(([term, meaning]) =>
+      `<li><strong>${escapeHtml(term)}</strong>: ${escapeHtml(meaning)}</li>`
+    ).join('')
+  ).join('');
+  return `
+    <section class="summary-box study-summary" aria-labelledby="studySummaryHeading">
+      <strong id="studySummaryHeading">Ringkasan belajar</strong>
+      <p class="summary-overview">${escapeHtml(summary.overview)}</p>
+      <h3>Poin penting</h3>
+      <ul>${keyPoints}</ul>
+      ${glossary ? `<h3>Glosarium</h3><ul>${glossary}</ul>` : ''}
+      <label for="studyNotes">Catatan pribadi</label>
+      <textarea id="studyNotes" rows="4" maxlength="5000" placeholder="Tambahkan pemahaman atau catatan Anda sendiri...">${escapeHtml(state.studyNotes)}</textarea>
+      <p class="summary-save-status">${state.studySummaryReused
+    ? 'Ringkasan digunakan kembali dari riwayat materi yang identik.'
+    : 'Ringkasan dan catatan disimpan terenkripsi di riwayat lokal.'}</p>
+    </section>
+  `;
+}
+
+async function generateStudySummary() {
+  if (state.studySummaryGenerating) return;
+  const sourceMaterial = elements.studyMaterial.value;
+  const material = sourceMaterial.trim();
+  if (!material) {
+    state.studySummaryError = 'Materi belajar tidak tersedia untuk diringkas.';
+    renderQuiz();
+    return;
+  }
+  if (material.length > 30000) {
+    state.studySummaryError = 'Materi untuk ringkasan AI maksimal 30.000 karakter.';
+    renderQuiz();
+    return;
+  }
+
+  state.material = sourceMaterial;
+  state.studySummaryGenerating = true;
+  state.studySummaryError = '';
+  renderQuiz();
+  try {
+    const materialHash = await hashMaterial(sourceMaterial);
+    let history;
+    try {
+      history = await api('/api/history');
+    } catch (error) {
+      console.warn('Ringkasan tersimpan tidak dapat dicari; membuat ringkasan baru:', error);
+    }
+    const matchingEntry = history?.entries?.find((entry) =>
+      entry.material_hash === materialHash &&
+      entry.summary &&
+      typeof entry.summary.overview === 'string' &&
+      Array.isArray(entry.summary.key_points) &&
+      Array.isArray(entry.summary.glossary)
+    );
+    if (matchingEntry) {
+      if (elements.studyMaterial.value !== sourceMaterial) {
+        throw new Error('Materi berubah saat ringkasan dicari. Silakan coba kembali.');
+      }
+      state.studySummary = matchingEntry.summary;
+      state.studySummaryMaterial = sourceMaterial;
+      state.studySummaryReused = true;
+      state.studyNotes = matchingEntry.session_id === state.historySessionId
+        ? matchingEntry.notes || ''
+        : '';
+      saveSession();
+      renderQuiz();
+      await persistHistoryEntry();
+      return;
+    }
+
+    const result = await api('/api/ai/summary', {
+      method: 'POST',
+      body: JSON.stringify({ material })
+    });
+    if (elements.studyMaterial.value !== sourceMaterial) {
+      throw new Error('Materi berubah saat ringkasan dibuat. Silakan buat ringkasan kembali.');
+    }
+    state.studySummary = {
+      overview: result.overview,
+      key_points: result.key_points,
+      glossary: result.glossary
+    };
+    state.studySummaryMaterial = sourceMaterial;
+    state.studySummaryReused = false;
+    state.studyNotes = '';
+    saveSession();
+    renderQuiz();
+    await persistHistoryEntry();
+  } catch (error) {
+    state.studySummaryError = `Ringkasan belum dapat dibuat: ${error.message}`;
+  } finally {
+    state.studySummaryGenerating = false;
+    renderQuiz();
+  }
+}
+
 async function submitQuiz() {
   if (state.quiz.some((question) => !Number.isInteger(question.selectedIndex))) {
     document.getElementById('quizNotice').textContent = 'Jawab semua pertanyaan sebelum mengirim.';
@@ -635,6 +1116,7 @@ async function submitQuiz() {
     state.quizSubmitted = true;
     state.passed = result.passed;
     saveSession();
+    if (state.passed) scheduleHistorySave();
     await refreshStatus();
   } catch (error) {
     const notice = document.getElementById('quizNotice');
@@ -670,6 +1152,7 @@ async function refreshBlocklist() {
 }
 
 async function refreshStatus() {
+  const previousStatus = state.sessionStatus;
   const status = await api('/api/session/status');
   state.sessionStatus = status.state;
   state.remainingSeconds = status.remaining_seconds;
@@ -678,6 +1161,12 @@ async function refreshStatus() {
     state.agentBlockedCount = status.blocked_app_count;
   }
   renderSessionStatus();
+  if (
+    previousStatus === 'active' &&
+    ['quiz', 'review'].includes(state.sessionStatus)
+  ) {
+    navigateToPage('understanding', true);
+  }
 }
 
 async function removeApp(appId) {
@@ -763,14 +1252,13 @@ async function addWebsite(event) {
 
 async function startSession() {
   const minutes = Number(elements.duration.value);
-  if (!Number.isInteger(minutes) || minutes < 15 || minutes > 120) {
-    alert('Durasi sesi harus antara 15 dan 120 menit.');
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+    alert('Durasi sesi harus antara 1 dan 120 menit.');
     elements.duration.focus();
     return;
   }
   if (!state.aiSettings.configured) {
-    document.getElementById('aiSettings').open = true;
-    document.getElementById('aiSettings').scrollIntoView({ behavior: 'smooth' });
+    openAiSettingsSidebar();
     alert('Atur URL dasar dan model AI terlebih dahulu agar kuis dapat dibuat setelah sesi.');
     elements.aiEndpoint.focus();
     return;
@@ -806,8 +1294,20 @@ async function startSession() {
     state.quizSubmitted = false;
     state.score = 0;
     state.passed = false;
+    state.studySummary = null;
+    state.studySummaryMaterial = '';
+    state.studySummaryReused = false;
+    state.studySummaryError = '';
+    state.studySummaryGenerating = false;
+    state.studyNotes = '';
     state.blockedCount = 0;
+    state.historySessionId = createHistorySessionId();
+    state.historyStartedAt = new Date().toISOString();
+    state.historySaveError = '';
+    state.historySaved = false;
+    state.historyExcluded = false;
     saveSession();
+    navigateToPage('focus', true);
     await refreshStatus();
   } catch (error) {
     alert(`Sesi tidak dapat dimulai: ${error.message}`);
@@ -833,10 +1333,14 @@ function openManager(tab = 'apps') {
 function setManagerTab(tab) {
   state.managerTab = tab;
   const appsSelected = tab === 'apps';
-  document.getElementById('appsTab').classList.toggle('selected', appsSelected);
-  document.getElementById('appsTab').setAttribute('aria-selected', String(appsSelected));
-  document.getElementById('websitesTab').classList.toggle('selected', !appsSelected);
-  document.getElementById('websitesTab').setAttribute('aria-selected', String(!appsSelected));
+  const appsTab = document.getElementById('appsTab');
+  const websitesTab = document.getElementById('websitesTab');
+  appsTab.classList.toggle('selected', appsSelected);
+  appsTab.setAttribute('aria-selected', String(appsSelected));
+  appsTab.tabIndex = appsSelected ? 0 : -1;
+  websitesTab.classList.toggle('selected', !appsSelected);
+  websitesTab.setAttribute('aria-selected', String(!appsSelected));
+  websitesTab.tabIndex = appsSelected ? -1 : 0;
   document.getElementById('appsView').classList.toggle('hidden', !appsSelected);
   document.getElementById('websitesView').classList.toggle('hidden', appsSelected);
 }
@@ -890,6 +1394,22 @@ function connectEvents() {
 
 function bindEvents() {
   document.getElementById('startSessionBtn').addEventListener('click', startSession);
+  document.querySelectorAll('.step-navigation-item').forEach((button) => {
+    button.addEventListener('click', () => navigateToPage(button.dataset.page, true));
+  });
+  elements.previousPageBtn.addEventListener('click', () => {
+    const pageIndex = pageIds.indexOf(state.currentPage);
+    navigateToPage(pageIds[Math.max(0, pageIndex - 1)], true);
+  });
+  elements.nextPageBtn.addEventListener('click', () => {
+    if (state.currentPage === 'setup') {
+      startSession();
+      return;
+    }
+    if (state.currentPage === 'focus' && ['quiz', 'review', 'unlocked'].includes(state.sessionStatus)) {
+      navigateToPage('understanding', true);
+    }
+  });
   elements.aiEndpoint.addEventListener('input', markAiSettingsDirty);
   elements.aiModel.addEventListener('input', markAiSettingsDirty);
   elements.aiApiKey.addEventListener('input', markAiSettingsDirty);
@@ -907,18 +1427,57 @@ function bindEvents() {
     setStudyAssistantOpen(false);
   });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && elements.aiSettingsDialog.open) {
+      elements.aiSettingsDialog.close();
+      return;
+    }
     if (event.key === 'Escape' && !elements.studyAssistantWindow.classList.contains('hidden')) {
       setStudyAssistantOpen(false);
     }
   });
   elements.saveAiSettingsBtn.addEventListener('click', () => saveAiSettings());
   elements.testAiConnectionBtn.addEventListener('click', () => saveAiSettings(true));
+  elements.openAiSettingsBtn.addEventListener('click', openAiSettingsSidebar);
+  elements.closeAiSettingsBtn.addEventListener('click', () => elements.aiSettingsDialog.close());
   document.getElementById('manageBlocklistBtn').addEventListener('click', () => openManager('apps'));
   document.getElementById('focusManageBtn').addEventListener('click', () => openManager('apps'));
+  document.getElementById('openHistoryBtn').addEventListener('click', async () => {
+    elements.historyDialog.showModal();
+    if (state.passed && state.quizSubmitted) await persistHistoryEntry();
+    await loadHistory();
+  });
+  document.getElementById('closeHistoryBtn').addEventListener('click', () => elements.historyDialog.close());
+  elements.clearHistoryBtn.addEventListener('click', clearHistory);
   document.getElementById('closeManagerBtn').addEventListener('click', () => elements.manager.close());
   document.getElementById('returnStudyBtn').addEventListener('click', () => elements.blockOverlay.classList.add('hidden'));
   document.getElementById('appsTab').addEventListener('click', () => setManagerTab('apps'));
   document.getElementById('websitesTab').addEventListener('click', () => setManagerTab('websites'));
+  document.querySelector('[role="tablist"]').addEventListener('keydown', (event) => {
+    const tabs = [
+      document.getElementById('appsTab'),
+      document.getElementById('websitesTab')
+    ];
+    const currentIndex = tabs.indexOf(document.activeElement);
+    if (currentIndex === -1) return;
+
+    let nextIndex;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = tabs.length - 1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setManagerTab(nextTab.id === 'appsTab' ? 'apps' : 'websites');
+    nextTab.focus();
+  });
   document.querySelectorAll('.source-btn').forEach((button) => {
     button.addEventListener('click', () => selectSource(button.dataset.source));
   });
@@ -927,17 +1486,31 @@ function bindEvents() {
   document.getElementById('addWebsiteForm').addEventListener('submit', addWebsite);
   elements.choiceSearch.addEventListener('input', renderAppChoices);
   elements.duration.addEventListener('input', () => {
-    const minutes = Math.max(15, Math.min(120, Number(elements.duration.value) || 45));
+    const minutes = Math.max(1, Math.min(120, Number(elements.duration.value) || 45));
     if (!['active', 'quiz', 'review'].includes(state.sessionStatus)) {
       elements.timerDisplay.textContent = formatTime(minutes * 60);
     }
   });
   elements.studyMaterial.addEventListener('input', () => {
     const material = elements.studyMaterial.value;
+    const summaryWasVisible = Boolean(state.studySummary) ||
+      state.studySummaryGenerating ||
+      Boolean(state.studySummaryError);
     if (material !== state.material) {
       state.studyConversation = [];
       renderStudyConversation();
       elements.studyAssistantStatus.textContent = '';
+      state.studySummaryError = '';
+    }
+    if (
+      state.studySummaryMaterial &&
+      material !== state.studySummaryMaterial
+    ) {
+      state.studySummary = null;
+      state.studySummaryMaterial = '';
+      state.studySummaryReused = false;
+      state.studyNotes = '';
+      state.studySummaryError = '';
     }
     state.material = material;
     if (state.materialFileName) {
@@ -945,6 +1518,7 @@ function bindEvents() {
       elements.materialFileName.textContent = 'Materi diubah secara manual.';
     }
     saveSession();
+    if (summaryWasVisible && state.quizSubmitted && state.passed) renderQuiz();
   });
   renderStudyConversation();
   elements.studentName.addEventListener('input', saveSession);
@@ -1100,11 +1674,65 @@ async function initialize() {
     state.remainingSeconds = session.remaining_seconds;
     state.sessionMinutes = session.duration_minutes || state.sessionMinutes;
     state.duration = Number(elements.duration.value) || 45;
+    if (
+      (
+        ['active', 'quiz', 'review', 'unlocked'].includes(session.state) ||
+        (state.passed && state.quizSubmitted)
+      ) &&
+      !state.historySessionId
+    ) {
+      state.historySessionId = createHistorySessionId();
+      const elapsedSeconds = Math.max(
+        0,
+        state.sessionMinutes * 60 - state.remainingSeconds
+      );
+      state.historyStartedAt = new Date(Date.now() - elapsedSeconds * 1000).toISOString();
+      saveSession();
+    }
+    try {
+      const history = await api('/api/history');
+      const entry = history.entries.find(
+        (savedEntry) => savedEntry.session_id === state.historySessionId
+      );
+      if (entry && !state.historyExcluded) {
+        state.studyNotes = entry.notes || '';
+        state.historySaved = true;
+        if (entry.material_hash && entry.summary) {
+          const currentMaterialHash = await hashMaterial(state.material);
+          if (entry.material_hash === currentMaterialHash) {
+            state.studySummary = entry.summary;
+            state.studySummaryMaterial = state.material;
+            state.studySummaryReused = true;
+          }
+        } else if (
+          !entry.material_hash &&
+          entry.summary &&
+          state.studySummary &&
+          state.studySummaryMaterial === state.material
+        ) {
+          state.studySummary = entry.summary;
+        }
+      } else {
+        state.historySaved = false;
+      }
+    } catch (error) {
+      state.historySaveError = `Riwayat belum dapat dipulihkan: ${error.message}`;
+      state.historySaved = false;
+      console.error('Riwayat belajar tidak dapat dipulihkan:', error);
+    }
+    saveSession();
     if (['active', 'quiz', 'review'].includes(session.state)) {
       state.sessionMinutes = state.sessionMinutes || state.duration;
     }
     renderAppChoices();
     renderSessionStatus();
+    const initialPage = ['quiz', 'review', 'unlocked'].includes(session.state)
+      ? 'understanding'
+      : session.state === 'active'
+        ? 'focus'
+        : state.currentPage;
+    navigateToPage(initialPage);
+    if (state.passed && state.quizSubmitted) scheduleHistorySave();
     connectEvents();
     window.setInterval(() => {
       refreshStatus().catch((error) => {

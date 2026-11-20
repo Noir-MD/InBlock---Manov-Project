@@ -18,9 +18,10 @@ from services.api.app.modules.ai.router import (
     AI_EXPLAIN_PATH,
     AI_QUIZ_PATH,
     AI_SETTINGS_PATH,
+    AI_SUMMARY_PATH,
     AI_TEST_PATH,
 )
-from services.api.app.modules.ai.schemas import ExplainRequest
+from services.api.app.modules.ai.schemas import ExplainRequest, SummaryRequest
 from services.api.app.modules.ai.service import AIService
 from services.api.app.modules.ai.ingest.extract import (
     MAX_MATERIAL_BYTES,
@@ -33,6 +34,7 @@ from inblock_agent.server.events import EventHub
 from inblock_agent.session.manager import SessionManager
 from inblock_agent.webguard.monitor import GuardState
 from inblock_agent.server.routes_session import (
+    handle_delete as handle_session_delete,
     handle_get as handle_session_get,
     handle_post as handle_session_post,
 )
@@ -48,12 +50,19 @@ class InBlockHandler(SimpleHTTPRequestHandler):
     blocklist: BlockListStore
     sessions: SessionManager
     ai_service: AIService
+    history_store: Any
     events: EventHub
     token: str
     material_dir: Path
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(PROJECT_DIR), **kwargs)
+
+    def end_headers(self) -> None:
+        path = urlsplit(self.path).path
+        if path.endswith((".js", ".css")):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def _serve_index(self) -> None:
         try:
@@ -87,6 +96,13 @@ class InBlockHandler(SimpleHTTPRequestHandler):
             return
         if route == AI_SETTINGS_PATH:
             self._send_json(200, self.ai_service.public_settings())
+            return
+        if route == "/api/history" and not secrets.compare_digest(
+            self.headers.get("X-InBlock-Token", ""), self.token
+        ):
+            self._send_json(
+                403, {"ok": False, "error": "Token sesi agent tidak valid."}
+            )
             return
         if handle_session_get(self, route):
             return
@@ -131,7 +147,9 @@ class InBlockHandler(SimpleHTTPRequestHandler):
         try:
             payload = self._read_payload(
                 max_bytes=250_000
-                if route in {AI_QUIZ_PATH, AI_EXPLAIN_PATH}
+                if route in {AI_QUIZ_PATH, AI_EXPLAIN_PATH, AI_SUMMARY_PATH}
+                else 100_000
+                if route == "/api/history"
                 else 8192
             )
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -230,6 +248,37 @@ class InBlockHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True, "questions": questions})
             return
 
+        if route == AI_SUMMARY_PATH:
+            if self.sessions.state in {"active", "quiz", "review"}:
+                self._send_json(
+                    409,
+                    {"ok": False, "error": "Ringkasan belajar tersedia setelah sesi selesai."},
+                )
+                return
+            try:
+                request = SummaryRequest.model_validate(payload)
+                summary = self.ai_service.summarize(request.material)
+            except ValidationError as error:
+                self._send_json(422, {"ok": False, "error": str(error)})
+                return
+            except ValueError as error:
+                self._send_json(422, {"ok": False, "error": str(error)})
+                return
+            except TimeoutError:
+                self._send_json(
+                    504,
+                    {
+                        "ok": False,
+                        "error": "Model AI lokal tidak merespons dalam 10 menit. Pastikan model sudah dimuat dan coba lagi.",
+                    },
+                )
+                return
+            except (RuntimeError, ConnectionError) as error:
+                self._send_json(502, {"ok": False, "error": str(error)})
+                return
+            self._send_json(200, {"ok": True, **summary.model_dump()})
+            return
+
         if handle_blocklist_post(self, route, payload):
             return
 
@@ -243,7 +292,10 @@ class InBlockHandler(SimpleHTTPRequestHandler):
     def do_DELETE(self) -> None:
         if not self._authorize_mutation():
             return
-        handle_blocklist_delete(self, urlsplit(self.path).path)
+        route = urlsplit(self.path).path
+        if handle_session_delete(self, route):
+            return
+        handle_blocklist_delete(self, route)
 
     def _authorize_mutation(self) -> bool:
         origin = self.headers.get("Origin")

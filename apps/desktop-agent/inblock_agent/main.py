@@ -3,6 +3,7 @@
 from pathlib import Path
 import os
 import secrets
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -23,6 +24,7 @@ from inblock_agent.config import HOST, PORT, PROFILE_DIR, default_data_dir
 from inblock_agent.server.app import InBlockHandler
 from inblock_agent.server.events import EventHub
 from inblock_agent.session.manager import SessionManager
+from inblock_agent.session.history import SessionHistoryStore
 from inblock_agent.webguard.monitor import (
     GuardState,
     monitor_chrome,
@@ -46,6 +48,7 @@ def main() -> int:
         blocklist = BlockListStore(blocklist_path)
         ai_settings = AISettingsStore(data_dir / "ai_settings.json")
         ai_service = AIService(ai_settings)
+        history_store = SessionHistoryStore(data_dir / "study_history.sqlite3")
         if not blocklist_path.exists():
             seed_default_data(blocklist)
         token = secrets.token_urlsafe(32)
@@ -56,6 +59,7 @@ def main() -> int:
                 "state": None,
                 "blocklist": blocklist,
                 "ai_service": ai_service,
+                "history_store": history_store,
                 "sessions": None,
                 "events": events,
                 "token": token,
@@ -63,7 +67,7 @@ def main() -> int:
             },
         )
         server = ThreadingHTTPServer((HOST, PORT), handler)
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, sqlite3.Error) as error:
         print(f"Could not start local InBlock server on port {PORT}: {error}", file=sys.stderr)
         return 2
 

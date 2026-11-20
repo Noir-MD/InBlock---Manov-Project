@@ -61,9 +61,15 @@ class QuizBankDraft(StrictModel):
 
 
 class Summary(StrictModel):
+    model_config = ConfigDict(extra="ignore")
+
     overview: str = Field(min_length=1, max_length=2000)
     key_points: list[str] = Field(min_length=1, max_length=10)
     glossary: list[dict[str, str]] = Field(max_length=30)
+
+
+class SummaryRequest(StrictModel):
+    material: str = Field(min_length=1, max_length=30_000)
 
 
 class ConceptAnswer(StrictModel):
