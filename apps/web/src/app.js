@@ -903,8 +903,26 @@ function renderQuiz() {
       ${state.passed ? renderStudySummary() : ''}
       ${state.passed ? '' : '<button id="retryQuizBtn" class="secondary-btn full-width" type="button">Coba lagi</button>'}
       ${state.passed ? '<p id="historySaveStatus" class="history-save-status" role="status" aria-live="polite"></p><button id="retrySaveHistoryBtn" class="secondary-btn full-width" type="button">Coba simpan riwayat</button>' : ''}
+      ${state.passed ? '<p id="shutdownStatus" class="notice" role="status" aria-live="polite"></p><button id="shutdownAgentBtn" class="secondary-btn full-width" type="button">Selesai dan keluar dari InBlock</button>' : ''}
     `;
     document.getElementById('retryQuizBtn')?.addEventListener('click', retryQuiz);
+    document.getElementById('shutdownAgentBtn')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const status = document.getElementById('shutdownStatus');
+      button.disabled = true;
+      button.textContent = 'Menutup InBlock...';
+      try {
+        await api('/api/shutdown', {
+          method: 'POST',
+          body: JSON.stringify({})
+        });
+      } catch (error) {
+        status.textContent = error.message;
+        status.classList.add('error');
+        button.disabled = false;
+        button.textContent = 'Selesai dan keluar dari InBlock';
+      }
+    });
     const historyStatus = document.getElementById('historySaveStatus');
     const retrySaveHistoryBtn = document.getElementById('retrySaveHistoryBtn');
     if (historyStatus) {

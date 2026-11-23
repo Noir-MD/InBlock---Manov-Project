@@ -2,6 +2,7 @@
 
 from collections import Counter
 from pathlib import Path
+import sys
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -24,7 +25,16 @@ from ..validation.quiz_checks import (
 
 
 PROMPT_VERSION = "quiz_bank.v1"
-PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "quiz_bank.v1.md"
+PROMPT_PATH = (
+    Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[6]))
+    / "services"
+    / "api"
+    / "app"
+    / "modules"
+    / "ai"
+    / "prompts"
+    / "quiz_bank.v1.md"
+)
 QUIZ_BANK_SYSTEM = PROMPT_PATH.read_text(encoding="utf-8")
 
 

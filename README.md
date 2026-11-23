@@ -16,6 +16,23 @@ python .\apps\desktop-agent\inblock_agent\main.py
 Untuk menjalankan pengujian, pasang dependensi pengembangan dengan
 `python -m pip install -r .\requirements-dev.txt`.
 
+### Membuat aplikasi `.exe`
+
+Di Windows, pasang dependensi build lalu jalankan PyInstaller dari folder proyek:
+
+```powershell
+python -m pip install -r .\requirements-build.txt
+python -m PyInstaller --clean --noconfirm .\inblock.spec
+```
+
+Executable mandiri akan dibuat di `dist\InBlock.exe`. Saat dibuka, aplikasi
+menjalankan agent tanpa jendela konsol dan membuka tampilan InBlock di jendela
+aplikasi Chrome terkelola (tanpa tab dan bilah alamat browser). Google Chrome
+harus sudah terpasang di komputer tujuan. Setelah sesi belajar berhasil
+diselesaikan, pilih **Selesai dan keluar dari InBlock** untuk menutup aplikasi;
+menutup jendela InBlock juga menghentikan agent. Data pengguna tetap disimpan di
+`%APPDATA%\InBlock` dan tidak dimasukkan ke executable.
+
 Jika memakai instalasi Anaconda seperti pada komputer pengembangan:
 
 ```powershell
@@ -25,9 +42,6 @@ Jika memakai instalasi Anaconda seperti pada komputer pengembangan:
 Agent membuka aplikasi dalam profil Chrome khusus. Pilih **Kelola daftar** untuk
 menambahkan aplikasi dari preset, daftar aplikasi terpasang Windows, proses yang
 sedang berjalan, atau dialog pilih file `.exe`, serta mengelola domain situs.
-Dashboard memisahkan alur menjadi halaman **Persiapan**, **Fokus**, dan
-**Pemahaman**; navigasi langkah tersedia di bagian atas dan tombol lanjut di
-bagian bawah setiap halaman.
 Daftar aplikasi terpasang berasal dari entri registry Windows yang memiliki
 file `.exe` terdaftar; aplikasi portabel dapat dipilih lewat dialog file.
 Selama sesi dan kuis, aplikasi yang
@@ -61,18 +75,10 @@ ketersediaan model pada akun Google tersebut.
 API key disimpan terenkripsi dengan Windows DPAPI dan tidak dikirim kembali ke browser.
 Materi dan pertanyaan dikirim ke penyedia API yang
 dipilih saat bertanya; setelah timer selesai materi juga dikirim untuk membuat
-kuis. Setelah sesi dibuka, ringkasan AI berupa overview, poin penting, dan
-glosarium dibuat otomatis; pengguna juga dapat menulis catatan pribadi yang disimpan di
-riwayat lokal terenkripsi. Materi, jawaban kuis, dan percakapan asisten tetap
-disimpan di browser lokal. Tidak ada pertanyaan pilihan ganda statis sebagai
-cadangan. Jika AI tidak tersedia, pengguna dapat mencoba lagi atau menyelesaikan
-sesi dengan menulis refleksi minimal 30 karakter. Ukuran berkas dibatasi 10 MB. PDF hasil scan tanpa
+kuis. Tidak ada pertanyaan pilihan ganda statis sebagai cadangan. Jika AI tidak
+tersedia, pengguna dapat mencoba lagi atau menyelesaikan sesi dengan menulis
+refleksi minimal 30 karakter. Ukuran berkas dibatasi 10 MB. PDF hasil scan tanpa
 lapisan teks belum didukung.
-
-Riwayat sesi yang selesai, termasuk ringkasan belajar dan catatan pribadi,
-disimpan di database SQLite lokal dan dienkripsi dengan Windows DPAPI.
-Riwayat dapat dibuka dan dihapus dari tombol **Riwayat** pada dashboard.
-Materi belajar dan percakapan asisten tidak disalin ke database riwayat.
 
 Integrasi AI dipisahkan ke `services/api/app/modules/ai/` untuk konfigurasi,
 provider, prompt berversi, pipeline kuis, ekstraksi/chunking, validasi evidence,

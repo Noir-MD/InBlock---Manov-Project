@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -36,6 +37,16 @@ def handle_get(handler: InBlockHandler, route: str) -> bool:
 def handle_post(
     handler: InBlockHandler, route: str, payload: dict[str, object]
 ) -> bool:
+    if route == "/api/shutdown":
+        if handler.sessions.state not in {"idle", "unlocked"}:
+            handler._send_json(
+                409, {"ok": False, "error": "Selesaikan sesi belajar sebelum keluar."}
+            )
+            return True
+        handler._send_json(202, {"ok": True})
+        threading.Thread(target=handler.server.shutdown, daemon=True).start()
+        return True
+
     if route == "/api/history":
         try:
             entry = handler.history_store.save(payload)

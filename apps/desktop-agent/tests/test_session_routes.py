@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from inblock_agent.server import routes_session
 from inblock_agent.server.routes_session import handle_post
 
 
@@ -54,3 +55,40 @@ def test_session_start_rejects_durations_outside_existing_limits(minutes: int) -
 
     assert handler.sessions.started_minutes is None
     assert handler.responses[0][0] == 422
+
+
+@pytest.mark.parametrize("session_state", ["idle", "unlocked"])
+def test_shutdown_is_available_when_no_session_is_active(
+    monkeypatch, session_state: str
+) -> None:
+    shutdown_calls = []
+
+    class FakeThread:
+        def __init__(self, target, daemon) -> None:
+            assert daemon is True
+            self.target = target
+
+        def start(self) -> None:
+            self.target()
+
+    monkeypatch.setattr(routes_session.threading, "Thread", FakeThread)
+    handler = FakeHandler()
+    handler.sessions.state = session_state
+    handler.server = SimpleNamespace(shutdown=lambda: shutdown_calls.append(True))
+
+    assert handle_post(handler, "/api/shutdown", {}) is True
+
+    assert handler.responses == [(202, {"ok": True})]
+    assert shutdown_calls == [True]
+
+
+@pytest.mark.parametrize("session_state", ["active", "quiz", "review"])
+def test_shutdown_is_rejected_while_session_is_active(session_state: str) -> None:
+    handler = FakeHandler()
+    handler.sessions.state = session_state
+
+    assert handle_post(handler, "/api/shutdown", {}) is True
+
+    assert handler.responses == [
+        (409, {"ok": False, "error": "Selesaikan sesi belajar sebelum keluar."})
+    ]

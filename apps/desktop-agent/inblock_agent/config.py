@@ -2,8 +2,11 @@
 
 import os
 from pathlib import Path
+import sys
 
-ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_DIR = Path(
+    getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[3])
+)
 PROJECT_DIR = ROOT_DIR / "apps" / "web" / "src"
 HOST = "127.0.0.1"
 PORT = 8765
