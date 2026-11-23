@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#081421" />
     <title>InBlock — Fokus Belajar</title>
-    <link rel="stylesheet" href="styles.css?v=study-assistant-chat-1" />
+    <link rel="stylesheet" href="styles.css?v=mobile-adaptive-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -14,29 +14,124 @@
           <p class="eyebrow">Belajar dengan fokus</p>
           <h1>InBlock</h1>
         </div>
-        <span class="status-pill" id="overallStatus" role="status">Siap</span>
+        <div class="topbar-actions">
+          <button id="openAiSettingsBtn" class="secondary-btn" type="button" aria-haspopup="dialog" aria-controls="aiSettingsDialog">Pengaturan AI</button>
+          <button id="openHistoryBtn" class="secondary-btn" type="button" aria-haspopup="dialog">Riwayat</button>
+          <span class="status-pill" id="overallStatus" role="status">Siap</span>
+        </div>
       </header>
 
-      <main class="layout">
-        <section class="panel setup-panel" aria-labelledby="setupHeading">
+      <main class="step-flow">
+        <nav class="step-navigation" aria-label="Alur sesi belajar">
+          <button class="step-navigation-item active" type="button" data-page="setup" aria-controls="setupPage" aria-label="Langkah 1: Persiapan" aria-current="step">
+            <span class="step-navigation-number">01</span>
+            <span><strong>Persiapan</strong><small>Atur sesi belajar</small></span>
+          </button>
+          <button class="step-navigation-item" type="button" data-page="focus" aria-controls="focusPage" aria-label="Langkah 2: Fokus">
+            <span class="step-navigation-number">02</span>
+            <span><strong>Fokus</strong><small>Belajar tanpa gangguan</small></span>
+          </button>
+          <button class="step-navigation-item" type="button" data-page="understanding" aria-controls="understandingPage" aria-label="Langkah 3: Pemahaman">
+            <span class="step-navigation-number">03</span>
+            <span><strong>Pemahaman</strong><small>Kuis dan rangkuman</small></span>
+          </button>
+        </nav>
+
+        <section class="page-view" id="setupPage" aria-labelledby="setupHeading">
+        <section class="panel setup-panel">
           <p class="step-label">01 / PERSIAPAN</p>
-          <h2 id="setupHeading">Sesi belajar baru</h2>
+          <h2 id="setupHeading" tabindex="-1">Sesi belajar baru</h2>
 
           <label for="studentName">Nama</label>
           <input id="studentName" type="text" maxlength="80" value="Pelajar" />
 
           <label for="duration">Durasi fokus</label>
           <div class="duration-control">
-            <input id="duration" type="number" min="15" max="120" step="15" value="45" />
+            <input id="duration" type="number" min="1" max="120" step="1" value="45" />
             <span>menit</span>
           </div>
 
+          <div class="section-heading">
+            <label>Daftar blokir aktif</label>
+            <button id="manageBlocklistBtn" class="text-btn" type="button">Kelola daftar</button>
+          </div>
+          <div class="app-list" id="appList" aria-live="polite"></div>
+          <p class="help-text">Aplikasi Windows ditutup saat dibuka. Situs dijaga pada jendela Chrome InBlock.</p>
+
+          <label for="studyMaterial">Materi belajar</label>
+          <div class="material-upload">
+            <input id="materialFile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" aria-label="Pilih berkas materi" />
+            <button id="uploadMaterialBtn" class="secondary-btn" type="button">Unggah berkas</button>
+          </div>
+          <p id="materialFileName" class="help-text" role="status" aria-live="polite">Format PDF, TXT, atau Markdown · maksimal 10 MB. PDF hasil scan belum didukung.</p>
+          <textarea id="studyMaterial" rows="7" maxlength="100000">Deep work berarti fokus pada satu tugas tanpa mengalihkan perhatian. Kebiasaan belajar yang baik mencakup perencanaan waktu, mengurangi gangguan, dan memeriksa pemahaman sebelum melanjutkan aktivitas lain.</textarea>
+
+          <button id="startSessionBtn" class="primary-btn" type="button">Mulai sesi fokus</button>
+        </section>
+        </section>
+
+        <section class="page-view" id="focusPage" aria-labelledby="focusHeading" hidden>
+        <section class="panel focus-panel">
+          <p class="step-label">02 / FOKUS</p>
+          <h2 id="focusHeading" tabindex="-1">Mode fokus</h2>
+
+          <div class="timer-box">
+            <span id="timerCaption">Sesi belum dimulai</span>
+            <strong id="timerDisplay">45:00</strong>
+            <div class="progress-track" aria-hidden="true">
+              <span id="timerProgress"></span>
+            </div>
+          </div>
+
+          <div class="locked-note" id="lockedNote">
+            Pemblokiran aktif sampai sesi selesai dan kuis berhasil.
+          </div>
+
+          <div class="blocked-panel">
+            <h3>Yang diblokir</h3>
+            <ul id="blockedAppsList"></ul>
+          </div>
+
+          <div class="focus-footer">
+            <span>Diblokir sesi ini</span>
+            <strong id="blockedCount">0 kali</strong>
+          </div>
+          <button id="focusManageBtn" class="secondary-btn full-width" type="button">Tambah aplikasi atau situs</button>
+        </section>
+        </section>
+
+        <section class="page-view" id="understandingPage" aria-labelledby="quizHeading" hidden>
+        <section class="panel quiz-panel">
+          <p class="step-label">03 / PEMAHAMAN</p>
+          <h2 id="quizHeading" tabindex="-1">Kuis pembuka kunci</h2>
+          <div id="quizState" class="empty-state">
+            Kuis singkat muncul setelah timer selesai. Skor minimal untuk membuka blokir adalah 80%.
+          </div>
+        </section>
+        </section>
+
+        <div class="page-navigation">
+          <button id="previousPageBtn" class="secondary-btn" type="button" hidden>Kembali</button>
+          <span id="pageProgress" class="page-progress" aria-live="polite">Langkah 1 dari 3</span>
+          <button id="nextPageBtn" class="secondary-btn" type="button">Lanjut</button>
+        </div>
+      </main>
+
+      <dialog id="aiSettingsDialog" class="ai-settings-dialog" aria-labelledby="aiSettingsHeading">
+        <div class="dialog-header">
+          <div>
+            <p class="step-label">KONEKSI MODEL</p>
+            <h2 id="aiSettingsHeading">Pengaturan AI</h2>
+          </div>
+          <button id="closeAiSettingsBtn" class="icon-btn" type="button" aria-label="Tutup pengaturan AI">×</button>
+        </div>
+        <div class="ai-settings-sidebar-content">
+          <p class="help-text">Pilih koneksi AI dasar atau sambungkan model Anda sendiri. Asisten dan kuis menggunakan materi dengan model yang dipilih.</p>
           <details id="aiSettings" class="ai-settings" open>
             <summary>
               <span>Model AI untuk belajar</span>
               <span id="aiConfigBadge" class="ai-config-badge">Belum dikonfigurasi</span>
             </summary>
-            <p class="help-text">Pilih koneksi AI dasar atau sambungkan model Anda sendiri. Asisten dan kuis menggunakan materi dengan model yang dipilih.</p>
             <label for="aiProvider">Penyedia AI</label>
             <select id="aiProvider">
               <option value="openai-compatible">OpenAI-compatible (cloud)</option>
@@ -63,61 +158,24 @@
             </div>
             <p id="aiSettingsStatus" class="help-text" role="status" aria-live="polite">Memuat pengaturan AI...</p>
           </details>
+        </div>
+      </dialog>
 
-          <div class="section-heading">
-            <label>Daftar blokir aktif</label>
-            <button id="manageBlocklistBtn" class="text-btn" type="button">Kelola daftar</button>
+      <dialog id="historyDialog" class="manager-dialog history-dialog" aria-labelledby="historyHeading">
+        <div class="dialog-header">
+          <div>
+            <p class="step-label">DATA BELAJAR LOKAL</p>
+            <h2 id="historyHeading">Riwayat belajar</h2>
           </div>
-          <div class="app-list" id="appList" aria-live="polite"></div>
-          <p class="help-text">Aplikasi Windows ditutup saat dibuka. Situs dijaga pada jendela Chrome InBlock.</p>
-
-          <label for="studyMaterial">Materi belajar</label>
-          <div class="material-upload">
-            <input id="materialFile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" aria-label="Pilih berkas materi" />
-            <button id="uploadMaterialBtn" class="secondary-btn" type="button">Unggah berkas</button>
-          </div>
-          <p id="materialFileName" class="help-text" role="status" aria-live="polite">Format PDF, TXT, atau Markdown · maksimal 10 MB. PDF hasil scan belum didukung.</p>
-          <textarea id="studyMaterial" rows="7" maxlength="100000">Deep work berarti fokus pada satu tugas tanpa mengalihkan perhatian. Kebiasaan belajar yang baik mencakup perencanaan waktu, mengurangi gangguan, dan memeriksa pemahaman sebelum melanjutkan aktivitas lain.</textarea>
-
-          <button id="startSessionBtn" class="primary-btn" type="button">Mulai sesi fokus</button>
-        </section>
-
-        <section class="panel focus-panel" aria-labelledby="focusHeading">
-          <p class="step-label">02 / FOKUS</p>
-          <h2 id="focusHeading">Mode fokus</h2>
-
-          <div class="timer-box">
-            <span id="timerCaption">Sesi belum dimulai</span>
-            <strong id="timerDisplay">45:00</strong>
-            <div class="progress-track" aria-hidden="true">
-              <span id="timerProgress"></span>
-            </div>
-          </div>
-
-          <div class="locked-note" id="lockedNote">
-            Pemblokiran aktif sampai sesi selesai dan kuis berhasil.
-          </div>
-
-          <div class="blocked-panel">
-            <h3>Yang diblokir</h3>
-            <ul id="blockedAppsList"></ul>
-          </div>
-
-          <div class="focus-footer">
-            <span>Diblokir sesi ini</span>
-            <strong id="blockedCount">0 kali</strong>
-          </div>
-          <button id="focusManageBtn" class="secondary-btn full-width" type="button">Tambah aplikasi atau situs</button>
-        </section>
-
-        <section class="panel quiz-panel" aria-labelledby="quizHeading">
-          <p class="step-label">03 / PEMAHAMAN</p>
-          <h2 id="quizHeading">Kuis pembuka kunci</h2>
-          <div id="quizState" class="empty-state">
-            Kuis singkat muncul setelah timer selesai. Skor minimal untuk membuka blokir adalah 80%.
-          </div>
-        </section>
-      </main>
+          <button id="closeHistoryBtn" class="icon-btn" type="button" aria-label="Tutup riwayat">×</button>
+        </div>
+        <p class="history-privacy">Ringkasan, catatan, dan sidik SHA-256 materi dienkripsi di perangkat ini. Materi asli, jawaban kuis, dan percakapan asisten tetap berada di penyimpanan sesi browser lokal.</p>
+        <div id="historyEntries" class="history-entries" role="log" aria-live="polite"></div>
+        <p id="historyStatus" class="notice" role="status" aria-live="polite"></p>
+        <div class="history-actions">
+          <button id="clearHistoryBtn" class="secondary-btn" type="button">Hapus semua riwayat</button>
+        </div>
+      </dialog>
 
       <section id="studyAssistantWindow" class="study-assistant-window hidden" aria-labelledby="studyAssistantHeading">
         <header class="study-assistant-header">
@@ -154,11 +212,11 @@
         <button id="closeManagerBtn" class="icon-btn" type="button" aria-label="Tutup">×</button>
       </div>
       <div class="tab-bar" role="tablist" aria-label="Jenis daftar blokir">
-        <button class="tab-btn selected" id="appsTab" type="button" role="tab" aria-selected="true">Aplikasi</button>
-        <button class="tab-btn" id="websitesTab" type="button" role="tab" aria-selected="false">Situs web</button>
+        <button class="tab-btn selected" id="appsTab" type="button" role="tab" aria-selected="true" aria-controls="appsView" tabindex="0">Aplikasi</button>
+        <button class="tab-btn" id="websitesTab" type="button" role="tab" aria-selected="false" aria-controls="websitesView" tabindex="-1">Situs web</button>
       </div>
 
-      <section id="appsView" class="manager-view">
+      <section id="appsView" class="manager-view" role="tabpanel" aria-labelledby="appsTab" tabindex="0">
         <h3>Daftar aplikasi</h3>
         <p class="help-text" id="appLockMessage">Aplikasi terpilih akan ditutup selama sesi fokus.</p>
         <div id="managedApps" class="managed-list"></div>
@@ -184,7 +242,7 @@
         </div>
       </section>
 
-      <section id="websitesView" class="manager-view hidden">
+      <section id="websitesView" class="manager-view hidden" role="tabpanel" aria-labelledby="websitesTab" tabindex="0">
         <h3>Daftar situs</h3>
         <p class="help-text">Situs dan subdomainnya dijaga di jendela Chrome khusus InBlock.</p>
         <div id="managedWebsites" class="managed-list"></div>
@@ -207,6 +265,6 @@
       </div>
     </div>
 
-    <script type="module" src="app.js?v=gemini-provider-1"></script>
+    <script type="module" src="app.js?v=three-step-pages-1"></script>
   </body>
 </html>

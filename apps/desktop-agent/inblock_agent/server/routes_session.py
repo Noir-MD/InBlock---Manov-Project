@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -9,6 +10,16 @@ if TYPE_CHECKING:
 
 
 def handle_get(handler: InBlockHandler, route: str) -> bool:
+    if route == "/api/history":
+        try:
+            entries = handler.history_store.list_recent()
+        except (OSError, RuntimeError, sqlite3.Error) as error:
+            handler._send_json(
+                500, {"ok": False, "error": f"Riwayat sesi gagal dibaca: {error}"}
+            )
+            return True
+        handler._send_json(200, {"entries": entries})
+        return True
     if route != "/api/session/status":
         return False
     try:
@@ -25,6 +36,20 @@ def handle_get(handler: InBlockHandler, route: str) -> bool:
 def handle_post(
     handler: InBlockHandler, route: str, payload: dict[str, object]
 ) -> bool:
+    if route == "/api/history":
+        try:
+            entry = handler.history_store.save(payload)
+        except ValueError as error:
+            handler._send_json(422, {"ok": False, "error": str(error)})
+            return True
+        except (OSError, RuntimeError, sqlite3.Error) as error:
+            handler._send_json(
+                500, {"ok": False, "error": f"Riwayat sesi gagal disimpan: {error}"}
+            )
+            return True
+        handler._send_json(200, {"ok": True, "entry": entry})
+        return True
+
     if route == "/api/session/reflection":
         reflection = payload.get("reflection")
         if not isinstance(reflection, str):
@@ -50,11 +75,11 @@ def handle_post(
         if (
             isinstance(minutes, bool)
             or not isinstance(minutes, int)
-            or not 15 <= minutes <= 120
+            or not 1 <= minutes <= 120
         ):
             handler._send_json(
                 422,
-                {"ok": False, "error": "Durasi sesi harus antara 15 dan 120 menit."},
+                {"ok": False, "error": "Durasi sesi harus antara 1 dan 120 menit."},
             )
             return True
         if handler.state.chrome_process.poll() is not None:
@@ -113,3 +138,17 @@ def handle_post(
         )
         return True
     return False
+
+
+def handle_delete(handler: InBlockHandler, route: str) -> bool:
+    if route != "/api/history":
+        return False
+    try:
+        handler.history_store.clear()
+    except (OSError, RuntimeError, sqlite3.Error) as error:
+        handler._send_json(
+            500, {"ok": False, "error": f"Riwayat sesi gagal dihapus: {error}"}
+        )
+        return True
+    handler._send_json(200, {"ok": True})
+    return True

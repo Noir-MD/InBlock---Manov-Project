@@ -171,6 +171,63 @@ def test_structured_model_validation_error_names_invalid_fields(
         )
 
 
+def test_summary_ignores_extra_title_from_model_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response_body = json.dumps(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "title": "Ringkasan materi",
+                                "overview": "Ringkasan materi belajar.",
+                                "key_points": ["Poin utama"],
+                                "glossary": [],
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+    ).encode()
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self, _limit):
+            return response_body
+
+    class FakeOpener:
+        def open(self, *_args, **_kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(
+        "services.api.app.modules.ai.client.provider.build_opener",
+        lambda *_args: FakeOpener(),
+    )
+    client = OpenAICompatibleClient("https://api.example.com/v1", "test-model")
+
+    summary = client.structured(
+        system="test",
+        user="test",
+        schema=Summary,
+        model_tier="fast",
+        max_tokens=50,
+    )
+
+    assert summary.model_dump() == {
+        "overview": "Ringkasan materi belajar.",
+        "key_points": ["Poin utama"],
+        "glossary": [],
+    }
+
+
 def test_explains_material_question_with_grounded_answer_and_follow_up_context() -> None:
     class ExplainLLM:
         system = ""

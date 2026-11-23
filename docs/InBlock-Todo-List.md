@@ -1,7 +1,7 @@
 # InBlock Project To-Do List
 
 ## Current Progress Status
-Status: The Windows desktop core is implemented, including local process blocking, persistent app/site lists, material-grounded AI tutoring and quiz generation through a configurable OpenAI-compatible API, and session locking through quiz retries. Account and centralized history services and mobile OS restrictions are not implemented.
+Status: The Windows desktop core is implemented, including local process blocking, persistent app/site lists, material-grounded AI tutoring and quiz generation through a configurable OpenAI-compatible API, session locking through quiz retries, and DPAPI-encrypted local history for completed sessions. Accounts, centralized history services, institutional integrations, and mobile OS restrictions are not implemented.
 
 ## Project Overview
 InBlock is a study focus management and digital distraction blocker application designed to help university students stay focused during study sessions while improving material retention through AI-assisted study support and quiz-based unlocking.
@@ -44,8 +44,8 @@ InBlock is a study focus management and digital distraction blocker application 
 ### 3. AI Study Assistance
 - [x] Configure Gemini, OpenAI-compatible, or local AI endpoints, models, and encrypted API keys
 - [x] Provide AI assistant for concept clarification
-- [ ] Summarize uploaded learning materials
-- [ ] Highlight key points from study content
+- [x] Summarize uploaded learning materials after a session
+- [x] Highlight key points from study content in the session summary
 - [x] Explain difficult concepts in simpler language
 - [x] Generate practice questions based on uploaded material using a configurable AI API
 - [x] Support users with academic questions during study mode
@@ -61,63 +61,18 @@ InBlock is a study focus management and digital distraction blocker application 
 - [x] Unlock restricted apps only after passing the quiz
 
 ### 5. Study Summary and Knowledge Consolidation
-- [ ] Generate structured key takeaways after each session
-- [ ] Draft summary notes automatically from reviewed material
-- [ ] Provide a workspace for manual note creation
+- [x] Generate a structured overview, key points, and glossary from study material
+- [x] Provide a workspace for manual note creation alongside the generated summary
 - [ ] Help users consolidate their understanding before ending the session
-- [ ] Save summary notes in user history
+- [x] Save summary notes in encrypted local learning history
 
-### 6. Progress Tracking and Motivation
-- [ ] Track study session history
-- [ ] Record completed focus sessions
-- [ ] Show progress toward study goals
-- [ ] Add points, badges, or streaks for consistency
-- [ ] Encourage continued learning through gamification elements
-- [ ] Display user study performance over time
-
-### 7. User Experience and System Support
-- [ ] Design simple and intuitive dashboard
-- [ ] Provide clear study session flow from setup to completion
-- [ ] Support accessibility and mobile-friendly interface
-- [ ] Store user study data in a secure database
-- [ ] Manage session logs and learning history
+### 6. User Experience and System Support
+- [x] Design simple and intuitive dashboard
+- [x] Provide clear study session flow from setup to completion
+- [x] Support accessibility and mobile-friendly interface
+- [x] Store completed-session summaries and notes in a DPAPI-encrypted local SQLite database
+- [x] Manage local session logs and learning history, including a history view and delete-all control
 - [ ] Prepare for institutional or university partnerships
-
-## Implementation Priority
-
-### Priority 1: Core MVP
-- [ ] User registration and onboarding
-- [ ] Study duration setup
-- [ ] App and website blocking
-- [ ] Timer and focus mode
-- [ ] Quiz generation and unlocking logic
-- [ ] Basic summary generation
-
-### Priority 2: AI and Learning Features
-- [ ] AI concept clarification
-- [ ] Material summarization
-- [ ] Practice question generation
-- [ ] Smart answer feedback and review flow
-
-### Priority 3: Motivation and Analytics
-- [ ] Study history and analytics
-- [ ] Streaks, badges, and points
-- [ ] Notes workspace and learning summary dashboard
-
-### Priority 4: Expansion and Institutional Use
-- [ ] Multi-user support
-- [ ] University integration features
-- [ ] Advanced reporting and progress tracking
-- [ ] Security and policy compliance review
-
-## Suggested Deliverables
-- [ ] Functional app blocker module
-- [ ] Timer and study session engine
-- [ ] Quiz-based unlocking mechanism
-- [x] AI learning assistant module
-- [ ] Summary generation and notes workspace
-- [ ] User progress tracking dashboard
-- [ ] Final deployment-ready version for student use
 
 ## Final Notes
 This to-do list reflects the main functions described in the InBlock concept document, especially the core features of distraction blocking, AI assistance, quiz-based unlocking, and study summary generation.
