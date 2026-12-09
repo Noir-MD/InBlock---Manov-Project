@@ -35,6 +35,18 @@ diselesaikan, pilih **Selesai dan keluar dari InBlock** untuk menutup aplikasi;
 menutup jendela InBlock juga menghentikan agent. Data pengguna tetap disimpan di
 `%APPDATA%\InBlock` dan tidak dimasukkan ke executable.
 
+### Mengunduh aplikasi `.exe`
+
+Unduh `InBlock.exe` dari halaman [GitHub Releases](https://github.com/Noir-MD/InBlock---Manov-Project/releases/latest).
+Setiap push tag versi dengan format `v*` (misalnya `v1.0.0`) otomatis
+membangun executable Windows dan menerbitkannya sebagai aset release. Untuk
+menerbitkan versi baru, buat dan push tag setelah perubahan siap dirilis:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
 Jika memakai instalasi Anaconda seperti pada komputer pengembangan:
 
 ```powershell
