@@ -11,6 +11,10 @@ from typing import Callable
 from inblock_agent.blocker.models import BLOCKING_STATES
 from inblock_agent.blocker.store import BlockListStore
 
+MIN_SESSION_MINUTES = 15
+MAX_SESSION_MINUTES = 120
+
+
 class SessionManager:
     """Owns the focus-session state machine and its restart persistence."""
 
@@ -82,8 +86,15 @@ class SessionManager:
             raise
 
     def start(self, minutes: int) -> None:
-        if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 120:
-            raise ValueError("Durasi sesi harus antara 1 dan 120 menit.")
+        if (
+            isinstance(minutes, bool)
+            or not isinstance(minutes, int)
+            or not MIN_SESSION_MINUTES <= minutes <= MAX_SESSION_MINUTES
+        ):
+            raise ValueError(
+                f"Durasi sesi harus antara {MIN_SESSION_MINUTES} dan "
+                f"{MAX_SESSION_MINUTES} menit."
+            )
         with self._lock:
             if self.state not in {"idle", "unlocked"}:
                 raise RuntimeError("Sesi fokus sedang berjalan.")

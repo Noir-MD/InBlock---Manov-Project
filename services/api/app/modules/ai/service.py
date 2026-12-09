@@ -1,23 +1,23 @@
 """AI use-case orchestration and provider selection."""
 
-from .client.provider import OpenAICompatibleClient
-from .pipelines.explain import explain_concept
-from .pipelines.feedback import explain_incorrect_answer
-from .pipelines.practice import generate_practice_questions
-from .pipelines.quiz_bank import generate_ai_quiz
-from .pipelines.summarize import summarize_material
-from .pipelines.takeaways import create_session_takeaways
-from .schemas import (
-    AnswerFeedback,
-    ConceptAnswer,
-    ConversationTurn,
-    PracticeSet,
-    QuizQuestion,
-    SessionTakeaways,
-    Summary,
-)
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from .settings import AISettingsStore
 from .guardrails.limits import MAX_ASSISTANT_REQUESTS_PER_SESSION
+
+if TYPE_CHECKING:
+    from .client.provider import OpenAICompatibleClient
+    from .schemas import (
+        AnswerFeedback,
+        ConceptAnswer,
+        ConversationTurn,
+        PracticeSet,
+        QuizQuestion,
+        SessionTakeaways,
+        Summary,
+    )
 
 
 class AIService:
@@ -29,6 +29,8 @@ class AIService:
         endpoint, model, api_key = self._settings.credentials()
         if not endpoint or not model:
             raise RuntimeError("Atur endpoint dan model AI terlebih dahulu.")
+        from .client.provider import OpenAICompatibleClient
+
         return OpenAICompatibleClient(endpoint, model, api_key)
 
     def public_settings(self) -> dict[str, object]:
@@ -64,10 +66,14 @@ class AIService:
 
     def create_quiz(self, material: str) -> list[dict[str, object]]:
         self._record_request()
+        from .pipelines.quiz_bank import generate_ai_quiz
+
         return generate_ai_quiz(self.client(), material)
 
     def summarize(self, material: str) -> Summary:
         self._record_request()
+        from .pipelines.summarize import summarize_material
+
         return summarize_material(self.client(), material)
 
     def explain(
@@ -79,6 +85,8 @@ class AIService:
         history: list[ConversationTurn] | None = None,
     ) -> ConceptAnswer:
         self._record_request()
+        from .pipelines.explain import explain_concept
+
         return explain_concept(
             self.client(),
             material,
@@ -94,6 +102,8 @@ class AIService:
         quiz_bank: list[QuizQuestion] | None = None,
     ) -> PracticeSet:
         self._record_request()
+        from .pipelines.practice import generate_practice_questions
+
         return generate_practice_questions(
             self.client(), material, quiz_bank=quiz_bank
         )
@@ -102,6 +112,8 @@ class AIService:
         self, material: str, question: QuizQuestion, user_answer: str
     ) -> AnswerFeedback:
         self._record_request()
+        from .pipelines.feedback import explain_incorrect_answer
+
         return explain_incorrect_answer(
             self.client(), material, question, user_answer
         )
@@ -114,6 +126,8 @@ class AIService:
         study_target: str = "",
     ) -> SessionTakeaways:
         self._record_request()
+        from .pipelines.takeaways import create_session_takeaways
+
         return create_session_takeaways(
             self.client(),
             material,

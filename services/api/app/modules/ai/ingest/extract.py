@@ -23,6 +23,7 @@ def extract_material_text(filename: str, contents: bytes) -> str:
     if suffix == ".pdf":
         if not contents.startswith(b"%PDF-"):
             raise ValueError("Berkas tidak memiliki format PDF yang valid.")
+        os.environ["CRYPTOGRAPHY_OPENSSL_NO_LEGACY"] = "1"
         try:
             from pypdf import PdfReader
             from pypdf.errors import PdfReadError

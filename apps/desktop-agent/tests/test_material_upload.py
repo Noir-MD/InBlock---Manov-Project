@@ -1,3 +1,4 @@
+import os
 from email.message import Message
 from io import BytesIO
 from types import SimpleNamespace
@@ -40,7 +41,7 @@ def test_rejects_pdf_without_extractable_text() -> None:
         extract_material_text("catatan.pdf", pdf.getvalue())
 
 
-def test_extracts_text_from_pdf() -> None:
+def test_extracts_text_from_pdf_without_legacy_openssl_provider(monkeypatch) -> None:
     writer = PdfWriter()
     page = writer.add_blank_page(width=100, height=100)
     font = DictionaryObject(
@@ -63,7 +64,9 @@ def test_extracts_text_from_pdf() -> None:
     pdf = BytesIO()
     writer.write(pdf)
 
+    monkeypatch.delenv("CRYPTOGRAPHY_OPENSSL_NO_LEGACY", raising=False)
     assert extract_material_text("catatan.pdf", pdf.getvalue()) == "Materi PDF"
+    assert os.environ["CRYPTOGRAPHY_OPENSSL_NO_LEGACY"] == "1"
 
 
 def test_saves_material_using_generated_filename(tmp_path) -> None:

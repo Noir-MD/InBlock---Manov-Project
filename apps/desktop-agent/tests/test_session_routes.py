@@ -36,8 +36,8 @@ class FakeHandler:
         self.responses.append((status, payload))
 
 
-@pytest.mark.parametrize("minutes", [1, 2])
-def test_session_start_accepts_short_durations(minutes: int) -> None:
+@pytest.mark.parametrize("minutes", [15, 16])
+def test_session_start_accepts_minimum_and_above_durations(minutes: int) -> None:
     handler = FakeHandler()
 
     assert handle_post(handler, "/api/session/start", {"minutes": minutes}) is True
@@ -47,7 +47,7 @@ def test_session_start_accepts_short_durations(minutes: int) -> None:
     assert handler.responses[0][1]["remaining_seconds"] == minutes * 60
 
 
-@pytest.mark.parametrize("minutes", [0, 121])
+@pytest.mark.parametrize("minutes", [1, 14, 121])
 def test_session_start_rejects_durations_outside_existing_limits(minutes: int) -> None:
     handler = FakeHandler()
 

@@ -49,7 +49,7 @@ memulai sesi.
 
 Gunakan fitur-fitur tersebut untuk menyiapkan sesi:
 
-1. Isi **Nama** dan atur **Durasi fokus** antara 1 dan 120 menit.
+1. Isi **Nama** dan atur **Durasi fokus** antara 15 dan 120 menit.
 2. Pilih **Kelola daftar** untuk menentukan aplikasi dan situs yang ingin
    diblokir:
    - Pada tab **Aplikasi**, pilih sumber **Preset**, **Terpasang**, **Sedang
