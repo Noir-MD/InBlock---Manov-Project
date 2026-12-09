@@ -28,7 +28,9 @@ python -m PyInstaller --clean --noconfirm .\inblock.spec
 Executable mandiri akan dibuat di `dist\InBlock.exe`. Saat dibuka, aplikasi
 menjalankan agent tanpa jendela konsol dan membuka tampilan InBlock di jendela
 aplikasi Chrome terkelola (tanpa tab dan bilah alamat browser). Google Chrome
-harus sudah terpasang di komputer tujuan. Setelah sesi belajar berhasil
+harus sudah terpasang di komputer tujuan. Build menonaktifkan UPX dan memuat
+modul AI saat fitur AI pertama kali digunakan agar startup lebih cepat; ukuran
+berkas `.exe` dapat berbeda dari build sebelumnya. Setelah sesi belajar berhasil
 diselesaikan, pilih **Selesai dan keluar dari InBlock** untuk menutup aplikasi;
 menutup jendela InBlock juga menghentikan agent. Data pengguna tetap disimpan di
 `%APPDATA%\InBlock` dan tidak dimasukkan ke executable.

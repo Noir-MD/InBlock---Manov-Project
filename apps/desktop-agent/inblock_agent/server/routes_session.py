@@ -6,6 +6,8 @@ import sqlite3
 import threading
 from typing import TYPE_CHECKING
 
+from inblock_agent.session.manager import MAX_SESSION_MINUTES, MIN_SESSION_MINUTES
+
 if TYPE_CHECKING:
     from inblock_agent.server.app import InBlockHandler
 
@@ -86,11 +88,17 @@ def handle_post(
         if (
             isinstance(minutes, bool)
             or not isinstance(minutes, int)
-            or not 1 <= minutes <= 120
+            or not MIN_SESSION_MINUTES <= minutes <= MAX_SESSION_MINUTES
         ):
             handler._send_json(
                 422,
-                {"ok": False, "error": "Durasi sesi harus antara 1 dan 120 menit."},
+                {
+                    "ok": False,
+                    "error": (
+                        f"Durasi sesi harus antara {MIN_SESSION_MINUTES} dan "
+                        f"{MAX_SESSION_MINUTES} menit."
+                    ),
+                },
             )
             return True
         if handler.state.chrome_process.poll() is not None:

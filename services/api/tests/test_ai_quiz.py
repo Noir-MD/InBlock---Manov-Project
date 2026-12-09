@@ -1012,7 +1012,8 @@ def test_ai_service_shares_configured_provider_with_material_pipelines(
         return Summary(overview="ringkas", key_points=["poin"], glossary=[])
 
     monkeypatch.setattr(
-        "services.api.app.modules.ai.service.summarize_material", fake_summarize
+        "services.api.app.modules.ai.pipelines.summarize.summarize_material",
+        fake_summarize,
     )
     service = AIService(FakeSettings())
 

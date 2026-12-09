@@ -1,6 +1,7 @@
 import { api, eventStreamUrl } from './services/agentClient.js';
 import { state } from './state/sessionStore.js';
 
+const MIN_SESSION_MINUTES = 15;
 const STORAGE_KEY = 'inblock-session-v1';
 let renderedLockState;
 
@@ -1270,8 +1271,8 @@ async function addWebsite(event) {
 
 async function startSession() {
   const minutes = Number(elements.duration.value);
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
-    alert('Durasi sesi harus antara 1 dan 120 menit.');
+  if (!Number.isInteger(minutes) || minutes < MIN_SESSION_MINUTES || minutes > 120) {
+    alert('Durasi sesi harus antara 15 dan 120 menit.');
     elements.duration.focus();
     return;
   }
@@ -1504,7 +1505,7 @@ function bindEvents() {
   document.getElementById('addWebsiteForm').addEventListener('submit', addWebsite);
   elements.choiceSearch.addEventListener('input', renderAppChoices);
   elements.duration.addEventListener('input', () => {
-    const minutes = Math.max(1, Math.min(120, Number(elements.duration.value) || 45));
+    const minutes = Math.max(MIN_SESSION_MINUTES, Math.min(120, Number(elements.duration.value) || 45));
     if (!['active', 'quiz', 'review'].includes(state.sessionStatus)) {
       elements.timerDisplay.textContent = formatTime(minutes * 60);
     }

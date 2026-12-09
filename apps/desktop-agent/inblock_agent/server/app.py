@@ -12,8 +12,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from pydantic import ValidationError
-
 from services.api.app.modules.ai.router import (
     AI_EXPLAIN_PATH,
     AI_QUIZ_PATH,
@@ -21,7 +19,6 @@ from services.api.app.modules.ai.router import (
     AI_SUMMARY_PATH,
     AI_TEST_PATH,
 )
-from services.api.app.modules.ai.schemas import ExplainRequest, SummaryRequest
 from services.api.app.modules.ai.service import AIService
 from services.api.app.modules.ai.ingest.extract import (
     MAX_MATERIAL_BYTES,
@@ -196,6 +193,10 @@ class InBlockHandler(SimpleHTTPRequestHandler):
             return
 
         if route == AI_EXPLAIN_PATH:
+            from pydantic import ValidationError
+
+            from services.api.app.modules.ai.schemas import ExplainRequest
+
             try:
                 request = ExplainRequest.model_validate(payload)
                 answer = self.ai_service.explain(
@@ -255,6 +256,10 @@ class InBlockHandler(SimpleHTTPRequestHandler):
                     {"ok": False, "error": "Ringkasan belajar tersedia setelah sesi selesai."},
                 )
                 return
+            from pydantic import ValidationError
+
+            from services.api.app.modules.ai.schemas import SummaryRequest
+
             try:
                 request = SummaryRequest.model_validate(payload)
                 summary = self.ai_service.summarize(request.material)
